@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -28,6 +28,8 @@ async function worktreeOf(dir: string, name: string): Promise<string> {
 }
 
 describe("projectOfDir (#4387)", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("is the repository the remote names, for its clones and worktrees alike", async () => {
     const one = await clone("one", "https://github.com/Acme/App.git");
     const two = await clone("two", "git@github.com:acme/app.git");
@@ -42,6 +44,17 @@ describe("projectOfDir (#4387)", () => {
     const tree = await worktreeOf(dir, "local-task");
     const own = { key: dir, name: dir };
     expect(await Promise.all([dir, path.join(dir, "sub"), tree].map(projectOfDir))).toEqual([own, own, own]);
+  });
+
+  it("is looked up again once ten minutes have passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const dir = await clone("moved", "https://github.com/Acme/Before.git");
+    expect((await projectOfDir(dir)).key).toBe("acme/before");
+    await git(dir, "remote", "set-url", "origin", "https://github.com/Acme/After.git");
+    vi.setSystemTime(Date.now() + 10 * 60_000 - 1000);
+    expect((await projectOfDir(dir)).key).toBe("acme/before");
+    vi.setSystemTime(Date.now() + 1000);
+    expect((await projectOfDir(dir)).key).toBe("acme/after");
   });
 
   it("is the directory itself outside git", async () => {

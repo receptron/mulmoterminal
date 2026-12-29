@@ -1874,8 +1874,9 @@ project. It stays in place while the rows scroll.
 - **Click a burner** to enlarge the session waiting for you, else the one with the strongest flame. Click again for
   the next one when several are equal.
 
-A project is a repository: its clones and worktrees share one burner. A directory outside git is its own project,
-and so is a directory on a remote machine. The folded roster has no stove.
+A project is a repository on a git host: its clones and worktrees share one burner. A repository with no such
+remote is a project per clone, with its worktrees. A directory outside git is its own project, and so is a
+directory on a remote machine. The folded roster has no stove.
 
 To hide it, turn off **Show one burner per project above the rows** in **Settings → Waiting rows**, or set:
 

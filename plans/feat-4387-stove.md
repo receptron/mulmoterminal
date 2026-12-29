@@ -5,7 +5,7 @@
 - **The rows are the only source.** `stoveOf` groups the rows the roster already shows, with the burner each of them wears, so
   the stove cannot say something its rows do not.
 - **A project is a repository**, by the rule the Overview uses (`repoOfDir`): the remote names it, so clones and worktrees are one.
-  With no remote, worktrees still count towards their clone, through the git directory they share. The Overview keeps
+  With no remote on a git host, worktrees still count towards their clone, through the git directory they share. The Overview keeps
   treating those as separate; changing it is not part of this.
 - **The browser asks once per directory** (`GET /api/dir-project`). Until the answer comes the row is in no project, so worktrees do
   not appear as projects of their own and then merge. When the server cannot say, the directory stands for itself and is asked again.

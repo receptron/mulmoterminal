@@ -16,7 +16,7 @@ import GuideLinks from "./GuideLinks.vue";
 import { startCollectionChat } from "../composables/useChatLauncher";
 import { skillSeed } from "./skillSeed";
 import { useDirProjects } from "../composables/useDirProjects";
-import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
+import { projectDirs, rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
 import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
 import {
@@ -278,13 +278,13 @@ watch(
   { immediate: true },
 );
 
-const projects = useDirProjects();
+const projects = useDirProjects(() => projectDirs(state.value.cells));
 
 const refreshRoster = () => {
   forgetClosedCells();
   refreshAllMeta();
   localCwds.value.forEach((cwd) => void Promise.all([seedPhase(cwd), seedChrome(cwd)]));
-  projects.refresh(localCwds.value);
+  projects.refresh();
 };
 const ROSTER_POLL_MS = 4000;
 let rosterTimer: ReturnType<typeof setInterval> | null = null;

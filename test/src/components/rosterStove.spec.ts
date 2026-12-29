@@ -80,6 +80,14 @@ describe("the stove above the roster", () => {
     w.unmount();
   });
 
+  // The browser's own work, so only what asks for it can be held here.
+  it("stays in view over the rows, and scrolls in itself rather than cover them", async () => {
+    const w = mountRoster(TWO);
+    await nextTick();
+    expect(w.get('[data-testid="roster-stove"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0", "max-h-28", "overflow-y-auto", "shrink-0"]));
+    w.unmount();
+  });
+
   // `nearest` counts a row under the stove as in view, so the list is told how much of its top is covered.
   it("keeps the row the zoom moves to clear of itself", async () => {
     const STOVE_PX = 42;

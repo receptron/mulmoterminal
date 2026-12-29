@@ -93,11 +93,18 @@ const runLabel = (c: Cell): string | null => c.command?.label || (c.launcher && 
 const rowName = (c: Cell, meta: SessionMetaView): string | null =>
   sessionDisplayName(meta.memo, meta.customTitle, meta.aiTitle, meta.lastPrompt) || runLabel(c);
 
+// A command cell has no directory of its own: its command names the one it runs in.
+const workingDir = (c: Cell): string | null => c.command?.cwd ?? c.cwd;
+
+/** The directories of this machine whose project a row wants to know. */
+export const projectDirs = (cells: readonly Cell[]): ReadonlySet<string> => new Set(cells.flatMap((c) => onThisMachine(c.remoteHost, workingDir(c)) ?? []));
+
 /** Null while it is not known, and for a cell that runs nothing. This server cannot ask a remote directory for its repository, so that one is its own. */
 const rowProject = (c: Cell, look: RosterLookups): ProjectRepo | null => {
-  if (!c.cwd || !(c.session || c.command || c.launcher)) return null;
-  if (!isRemoteHost(c.remoteHost)) return look.project(c.cwd) ?? null;
-  const name = `${c.remoteHost}:${c.cwd}`;
+  const cwd = workingDir(c);
+  if (!cwd || !(c.session || c.command || c.launcher)) return null;
+  if (!isRemoteHost(c.remoteHost)) return look.project(cwd) ?? null;
+  const name = `${c.remoteHost}:${cwd}`;
   return { key: name, name };
 };
 

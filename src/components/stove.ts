@@ -39,7 +39,7 @@ const top = (rows: readonly StoveRow[], score: (row: StoveRow) => number): Stove
 const wanted = (rows: readonly StoveRow[]): StoveRow[] => {
   const blocked = rows.filter((row) => row.status === "blocked");
   if (blocked.length > 0) return blocked;
-  return top(top(rows, heatOf), (row) => URGENCY[row.status]);
+  return top(rows, rows.some((row) => row.burner) ? heatOf : (row) => URGENCY[row.status]);
 };
 
 /** The next one after the enlarged session, so that pressing again walks through several that are equal. */

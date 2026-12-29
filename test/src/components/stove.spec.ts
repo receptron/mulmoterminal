@@ -55,6 +55,11 @@ describe("stoveOf — the session a click enlarges", () => {
     expect(only(rows)?.uid).toBe(uid);
   });
 
+  it("walks through every session that hot, a shell that only its CPU lights too", () => {
+    const rows = [working(1, "burn"), row(2, { burner: lit("burn", 0) }), working(3, "cook")];
+    expect([null, 1, 2].map((expanded) => only(rows, expanded)?.uid)).toEqual([1, 2, 1]);
+  });
+
   it("is the next of those that are equal once one of them is enlarged, and starts over after the last", () => {
     const rows = [row(1, { status: "blocked" }), working(2, "burn"), row(3, { status: "blocked" })];
     expect([null, 1, 3, 2].map((expanded) => only(rows, expanded)?.uid)).toEqual([1, 3, 1, 1]);

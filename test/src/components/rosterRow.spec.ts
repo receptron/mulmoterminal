@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { AGENT_TITLE_MAX } from "../../../common/agentTitle";
-import { rosterRow, fallbackLabel, type RosterLookups, type RowChrome } from "../../../src/components/rosterRow";
+import { projectDirs, rosterRow, fallbackLabel, type RosterLookups, type RowChrome } from "../../../src/components/rosterRow";
+import { scriptRunCommand } from "../../../src/components/runCommand";
 import type { Cell } from "../../../src/components/gridTabs";
 import type { SessionMetaView } from "../../../src/components/rosterPhase";
 
@@ -41,10 +42,25 @@ describe("rosterRow — the project the stove groups it by (#4387)", () => {
   it.each([
     ["a session", cell(), PROJECT],
     ["a launcher with no session yet", cell({ session: null, launcher: LAUNCHER }), PROJECT],
+    ["a command, which names its directory itself", cell({ session: null, cwd: null, command: scriptRunCommand({ index: 0, label: "dev" }, "/b") }), PROJECT],
     ["a cell that runs nothing", cell({ session: null }), null],
     ["a cell with no directory", cell({ cwd: null }), null],
   ])("%s", (_name, of, expected) => {
     expect(rosterRow(of, known).project).toEqual(expected);
+  });
+
+  it("asks about the directories of this machine's cells, a command's included", () => {
+    const command = scriptRunCommand({ index: 0, label: "dev" }, "/b");
+    const remote = { remoteHost: "box" } as Partial<Cell>;
+    const cells = [
+      cell({ cwd: "/a" }),
+      cell({ cwd: null, command }),
+      cell({ cwd: null }),
+      cell({ cwd: "/r", ...remote }),
+      cell({ cwd: null, command, ...remote }),
+    ];
+    expect([...projectDirs(cells)]).toEqual(["/a", "/b"]);
+    expect(rosterRow(cells[4], known).project).toEqual({ key: "box:/b", name: "box:/b" });
   });
 
   it("is null until the server has said", () => {
