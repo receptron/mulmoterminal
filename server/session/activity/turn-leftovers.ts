@@ -2,19 +2,19 @@
 //
 // The Stop itself is applied at once and this looks afterwards: asking the machine takes a moment, and a Stop held back for it
 // could be applied after the prompt that follows it.
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
+import { LEFTOVERS_DROPPED_EVENT } from "../../../common/endedWhileDown.js";
 import { activity, claimActivityOwnership, hiddenSessions, persistActivityState, ptys } from "../registry.js";
-import { hasTasksRunning } from "./activity-transition.js";
+import { blockedOnDialog, hasTasksRunning } from "./activity-transition.js";
+import type { Activity } from "../types.js";
 import type { ActivityEffectDeps } from "./apply-activity-effects.js";
 import type { ShellVerdicts } from "./background-servers.js";
-import { NO_TASKS, type RunningTasks } from "./background-tasks.js";
+import type { RunningTasks } from "./background-tasks.js";
 import { openDialogsOf } from "./dialog-record.js";
 import { lookAtShells } from "./look-at-shells.js";
 
 export interface TurnLeftovers {
   tasks: RunningTasks;
-  /** Whether the end of the wait is news: not for a turn that failed (its error is on screen), nor once the user moved the session to
-   *  another conversation. */
-  hasResult: boolean;
   /** Tells the phone that the turn is finished. */
   push: () => void;
   /** The look under way, which one asked for meanwhile shares: each lists every process of the machine. */
@@ -24,9 +24,6 @@ export interface TurnLeftovers {
 export interface LeftoverDeps extends Pick<ActivityEffectDeps, "setWaiting" | "setBackground"> {
   look?: (shells: readonly string[]) => Promise<ShellVerdicts>;
 }
-
-/** The label of a row whose tasks are no longer waited for, without news: it is no Stop, so it makes no sound. */
-export const LEFTOVERS_DROPPED_EVENT = "LeftoversDropped";
 
 // The later looks are for a server that takes a while to start.
 export const LOOK_AFTER_MS: readonly number[] = [0, 5_000, 20_000, 120_000, 300_000];
@@ -38,26 +35,35 @@ export function forgetLeftovers(sessionId: string): void {
   leftovers.delete(sessionId);
 }
 
-/** The user moved the session to another conversation: what the last turn said is not of this one, though its tasks run on. */
-export function dropLeftoverResult(sessionId: string): void {
-  const left = leftovers.get(sessionId);
-  if (left) left.hasResult = false;
+function store(sessionId: string, record: Activity): void {
+  activity.set(sessionId, record);
+  claimActivityOwnership(sessionId);
+  persistActivityState((id) => hiddenSessions.has(id));
+}
+
+/** A new turn began, or the user moved the session to another conversation: what the last turn said is no news any more, though its
+ *  tasks may run on. On the record, so that a restart does not bring it back. */
+export function dropPendingResult(sessionId: string): void {
+  const record = activity.get(sessionId);
+  if (record?.resultPending) store(sessionId, { ...record, resultPending: false });
 }
 
 const isCurrent = (sessionId: string, left: TurnLeftovers): boolean => leftovers.get(sessionId) === left;
 
-/** The turn is over, and `unawaited` tasks of it run on. */
-function finishTurn(deps: LeftoverDeps, sessionId: string, left: TurnLeftovers, unawaited: number): void {
+// A row blocked on a dialog keeps the label that says so.
+const droppedLabel = (record: Activity | undefined): string => (blockedOnDialog(record) ? DIALOG_EVENT : LEFTOVERS_DROPPED_EVENT);
+
+/** Nothing of the turn is waited for any more, and `unawaited` tasks of it run on. Told only where the record says it is still to be. */
+function finishTurn(deps: LeftoverDeps, sessionId: string, push: () => void, unawaited: number): void {
   forgetLeftovers(sessionId);
-  if (!left.hasResult || openDialogsOf(sessionId).length > 0) {
-    // A row that waits for the user keeps the label that says what for.
-    const label = activity.get(sessionId)?.waiting ? undefined : LEFTOVERS_DROPPED_EVENT;
-    deps.setBackground(sessionId, 0, label, unawaited);
+  const record = activity.get(sessionId);
+  if (!record?.resultPending || openDialogsOf(sessionId).length > 0) {
+    deps.setBackground(sessionId, 0, droppedLabel(record), unawaited);
     return;
   }
   deps.setBackground(sessionId, 0, "Stop", unawaited);
   if (!ptys.get(sessionId)?.active) deps.setWaiting(sessionId, true, "Stop");
-  left.push();
+  push();
 }
 
 function lookOnce(deps: LeftoverDeps, left: TurnLeftovers): Promise<ShellVerdicts> {
@@ -71,7 +77,7 @@ function lookOnce(deps: LeftoverDeps, left: TurnLeftovers): Promise<ShellVerdict
 async function settle(deps: LeftoverDeps, sessionId: string, left: TurnLeftovers, isNudge: boolean): Promise<void> {
   const { servers, work, unknown } = await lookOnce(deps, left);
   if (!isCurrent(sessionId, left) || work + left.tasks.others > 0) return;
-  if (unknown === 0 || isNudge) finishTurn(deps, sessionId, left, servers + unknown);
+  if (unknown === 0 || isNudge) finishTurn(deps, sessionId, left.push, servers + unknown);
 }
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref());
@@ -90,14 +96,14 @@ export async function watchLeftovers(deps: LeftoverDeps, sessionId: string, left
   }
 }
 
-/** Claude Code's idle nudge came over what the last turn left. Nothing to do in a turn, or once nothing is waited for: the user was
- *  told then. With no Stop heard here this server started since: what was left cannot be told, and the record says how the turn ended. */
+/** Claude Code's idle nudge came over what the last turn left. Nothing to do in a turn, or once nothing is waited for. With nothing
+ *  known here of what was left (this server started since, or a later Stop gave no list), it cannot be told. */
 export async function settleAtIdleNudge(deps: LeftoverDeps, sessionId: string, push: () => void): Promise<void> {
-  const { working, background = 0, unawaited = 0, event } = activity.get(sessionId) ?? {};
+  const { working, background = 0, unawaited = 0 } = activity.get(sessionId) ?? {};
   if (working || background === 0) return;
   const left = leftovers.get(sessionId);
   if (left) return settle(deps, sessionId, left, true);
-  finishTurn(deps, sessionId, { tasks: NO_TASKS, hasResult: event !== "StopFailure", push }, background + unawaited);
+  finishTurn(deps, sessionId, push, background + unawaited);
 }
 
 /** A new process was started under this id: the tasks of the old one are not its own. */
@@ -105,7 +111,5 @@ export function endLeftoversOfOldProcess(sessionId: string): void {
   forgetLeftovers(sessionId);
   const record = activity.get(sessionId);
   if (!hasTasksRunning(record)) return;
-  activity.set(sessionId, { ...record, background: 0, unawaited: 0 });
-  claimActivityOwnership(sessionId);
-  persistActivityState((id) => hiddenSessions.has(id));
+  store(sessionId, { ...record, background: 0, unawaited: 0, resultPending: false, event: droppedLabel(record) });
 }

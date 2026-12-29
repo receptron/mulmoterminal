@@ -37,6 +37,14 @@ export const NO_TASKS: RunningTasks = { shells: [], others: 0 };
 
 export const countOf = (tasks: RunningTasks | undefined): number | undefined => tasks && tasks.shells.length + tasks.others;
 
+/** What Claude Code calls the end of a subagent. */
+export const SUBAGENT_STOP_EVENT = "SubagentStop";
+
+const ENDS_TURN: ReadonlySet<unknown> = new Set(["Stop", "StopFailure"]);
+
+/** Whether a hook ends the turn of the agent that fired it. */
+export const endsTurn = (event: unknown): boolean => ENDS_TURN.has(event);
+
 /** The subagent a hook was fired inside: only those carry `agent_id`, so undefined is the main agent. */
 export const subagentIdOf = (agentId: unknown): string | undefined => (typeof agentId === "string" && agentId !== "" ? agentId : undefined);
 

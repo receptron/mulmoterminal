@@ -17,6 +17,8 @@ export interface ReapActivity {
   // Tasks that run on with nobody waiting for them (#4386): reaping would kill those too.
   unawaited?: number;
   event?: string | null;
+  // The dialogs it is stopped on: a subagent's stays open past the Stop that relabels the row.
+  dialogs?: readonly unknown[];
   // Idle by the agent's own record alone (activity/presumed-idle.ts): it may be in a turn nobody here has heard of.
   presumedIdle?: boolean;
 }
@@ -34,7 +36,8 @@ export function reapDecisionFor(activity: ReapActivity | undefined, graces: Reap
   if (activity?.presumedIdle) return { kind: "keep" };
   // A finished turn's mark over something still running is nothing to answer, unlike a dialog (#541).
   const leftRunning = hasTasksRunning(activity);
-  if (activity?.waiting && leftRunning && activity.event !== DIALOG_EVENT) return { kind: "keep" };
+  const isAsking = activity?.event === DIALOG_EVENT || (activity?.dialogs?.length ?? 0) > 0;
+  if (activity?.waiting && leftRunning && !isAsking) return { kind: "keep" };
   if (activity?.waiting) return { kind: "arm", delayMs: graces.waitingMs };
   if (activity?.working || leftRunning) return { kind: "keep" }; // clearly working, don't close it
   return { kind: "arm", delayMs: graces.idleMs };

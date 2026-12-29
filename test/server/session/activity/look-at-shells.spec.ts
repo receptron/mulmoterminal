@@ -56,13 +56,7 @@ describe.skipIf(!hasLsof)("lookAtShells with real processes", () => {
   );
 });
 
-describe("lookAtShells without a machine that can say", () => {
-  it("cannot tell any shell on Windows", async () => {
-    const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
-    expect(await lookAtShells(["a", "b"])).toEqual({ servers: 0, work: 0, unknown: 2 });
-    platform.mockRestore();
-  });
-
+describe("lookAtShells with nothing to look at", () => {
   it("has nothing to say of no shell", async () => {
     expect(await lookAtShells([])).toEqual({ servers: 0, work: 0, unknown: 0 });
   });

@@ -18,13 +18,16 @@ vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFini
 const { mountHookRoute } = await import("../../../server/routes/hook-routes");
 const { activity, ptys } = await import("../../../server/session/registry");
 const { nextActivity, nextBackgroundActivity, nextDialogActivity } = await import("../../../server/session/activity/activity-transition");
-const { endLeftoversOfOldProcess, forgetLeftovers, LOOK_AFTER_MS, watchLeftovers } = await import("../../../server/session/activity/turn-leftovers");
+const { endLeftoversOfOldProcess, forgetLeftovers, settleAtIdleNudge, watchLeftovers } = await import("../../../server/session/activity/turn-leftovers");
+const { buildActivitySnapshot, parseActivityState } = await import("../../../server/session/activity/activity-state");
 const { activityStatus } = await import("../../../src/components/attentionStatus");
 const { notifyKindOf } = await import("../../../src/composables/notifyKind");
 type ActivityState = import("../../../src/composables/notifyKind").ActivityState;
 type Activity = import("../../../server/session/types").Activity;
 
 const ID = "44444444-4444-4555-8666-777777777777";
+// The id Claude Code gives itself after a move, or a spare of its own.
+const OTHER = "55555555-4444-4555-8666-777777777777";
 const heard: string[] = [];
 const seen = new Map<string, ActivityState>();
 
@@ -50,7 +53,7 @@ const deps = {
   recordToolCallEnd: vi.fn(async () => {}),
   publishDirConfig: nothing,
   publishFileWrite: nothing,
-  publishPromptSubmitted: nothing,
+  publishPromptSubmitted: vi.fn(),
   publishQuestion: nothing,
   uiPort: "34567",
 };
@@ -72,6 +75,12 @@ const stop = (tasks: unknown[], over: Record<string, unknown> = {}) =>
 const nudge = () => post({ hook_event_name: "Notification", notification_type: "idle_prompt", message: "Claude is waiting for your input" });
 const status = () => activityStatus(now()?.working ?? false, now()?.waiting ?? false, now()?.event, now()?.background ?? 0);
 const pushes = () => notifyTaskFinished.mock.calls.map((args: unknown[]) => args[1]);
+/** What a restart leaves: the record as the file gives it back, and nothing else. */
+const restart = () => {
+  forgetLeftovers(ID);
+  const [restored] = parseActivityState(JSON.parse(JSON.stringify(buildActivitySnapshot([...activity], () => false))), (id) => id === ID);
+  if (restored) activity.set(ID, restored);
+};
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 const WORK = { servers: 0, work: 1, unknown: 0 };
@@ -215,17 +224,22 @@ describe("a server left running", () => {
     expect(pushes()).toEqual(["waiting"]);
   });
 
-  it("says nothing of the turn once /clear moved the session on, and does over a compaction", async () => {
-    for (const [source, told] of [
-      ["clear", []],
-      ["compact", ["finished"]],
-    ] as const) {
+  // Claude Code's background spare posts a "startup" of its own under the cell's session.
+  it.each<[string, string[]]>([
+    ["clear", []],
+    ["compact", ["finished"]],
+    ["startup", ["finished"]],
+    ["fork", ["finished"]],
+  ])("tells of the turn unless the session moved to another conversation: %s", async (source, told) => {
+    for (const unread of [false, true]) {
+      heard.length = 0;
+      deps.setWaiting(ID, unread, "Stop");
       heard.length = 0;
       let answer: (verdicts: ShellVerdicts) => void = () => {};
       lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await prompt();
       await stop([SHELL]);
-      await post({ hook_event_name: "SessionStart", source });
+      await post({ hook_event_name: "SessionStart", source, session_id: OTHER });
       answer(SERVER);
       await settled();
       expect(now()).toMatchObject({ working: false, background: 0, unawaited: 1 });
@@ -239,25 +253,44 @@ describe("a hook that did not end the main agent's turn", () => {
     ["PostToolUse", {}],
     ["Notification", { notification_type: "agent_completed" }],
     ["Stop", { agent_id: "a1" }],
+    ["StopFailure", { agent_id: "a1" }],
   ])("starts no look, whatever list it carries: %s", async (hook_event_name, over) => {
     await post({ hook_event_name, background_tasks: [SHELL], ...over });
     await settled();
     expect(lookAtShells).not.toHaveBeenCalled();
+    expect([status(), heard, pushes()]).toEqual(["working", [], []]);
+  });
+
+  it.each(["Stop", "StopFailure"])("leaves the look at what the main agent left alone: a subagent's %s", async (hook_event_name) => {
+    let answer: (verdicts: ShellVerdicts) => void = () => {};
+    lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await stop([SHELL]);
+    await post({ hook_event_name, agent_id: "a1", background_tasks: [] });
+    expect([status(), heard, pushes()]).toEqual(["working", [], []]);
+    answer(SERVER);
+    await settled();
+    expect([status(), heard, pushes()]).toEqual(["done", ["finished"], ["finished"]]);
   });
 });
 
 describe("a server that is slow to start", () => {
   afterEach(() => vi.useRealTimers());
 
-  it.each(LOOK_AFTER_MS.map((ms, looks) => [ms, looks]))("is found by the look after %i ms", async (ms, looksBefore) => {
+  it.each([
+    ["a few seconds", 3_000],
+    ["a minute and a half", 90_000],
+    ["four minutes", 240_000],
+  ])("is found when it is up after %s, with no hook to say so", async (_what, upAfterMs) => {
     vi.useFakeTimers();
-    Array.from({ length: looksBefore }).forEach(() => lookAtShells.mockResolvedValueOnce(WORK));
-    lookAtShells.mockResolvedValue(SERVER);
+    let isUp = false;
+    lookAtShells.mockImplementation(async () => (isUp ? SERVER : WORK));
     const push = vi.fn();
-    const watched = watchLeftovers(deps, ID, { tasks: { shells: ["b1"], others: 0 }, hasResult: true, push });
-    await vi.advanceTimersByTimeAsync(Math.max(0, ms - 1));
-    expect(push).toHaveBeenCalledTimes(ms === 0 ? 1 : 0);
-    await vi.advanceTimersByTimeAsync(1);
+    deps.setBackground(ID, 1, "Stop");
+    const watched = watchLeftovers(deps, ID, { tasks: { shells: ["b1"], others: 0 }, push });
+    await vi.advanceTimersByTimeAsync(upAfterMs);
+    expect(push).not.toHaveBeenCalled();
+    isUp = true;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     await watched;
     expect(push).toHaveBeenCalledTimes(1);
   });
@@ -311,15 +344,43 @@ describe("what cannot be told", () => {
   it.each([
     ["Stop", "done", ["finished"]],
     ["StopFailure", "idle", []],
-  ])("is so for a turn that ended before this server started, by %s", async (event, shown, told) => {
-    activity.set(ID, { working: false, waiting: false, event, background: 1 });
-    seen.set(ID, { working: false, waiting: false, event, announced: false, background: 1 });
+    ["Stop, then /clear", "idle", []],
+    ["/clear after the start", "idle", []],
+  ])("is so for a turn that ended before this server started, unless it is no news: %s", async (how, shown, told) => {
+    const event = how === "StopFailure" ? how : "Stop";
+    await post({ hook_event_name: event, background_tasks: [AGENT] });
+    const move = () => post({ hook_event_name: "SessionStart", source: "clear", session_id: OTHER });
+    if (how === "Stop, then /clear") await move();
+    restart();
+    if (how === "/clear after the start") await move();
     await nudge();
     await settled();
     expect(status()).toBe(shown);
     expect(heard).toEqual(told);
     expect(pushes()).toEqual(told);
     expect(lookAtShells).not.toHaveBeenCalled();
+  });
+
+  it("is not told of by a nudge that comes while the next prompt is being taken in", async () => {
+    await stop([AGENT]);
+    restart();
+    const push = vi.fn();
+    deps.publishPromptSubmitted.mockImplementationOnce(() => void settleAtIdleNudge(deps, ID, push));
+    await prompt();
+    await settled();
+    expect(deps.publishPromptSubmitted).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect([status(), heard]).toEqual(["working", []]);
+  });
+
+  it("is not told of again after a Stop that gives no list, which told of the turn itself", async () => {
+    await stop([SHELL]);
+    await prompt();
+    await post({ hook_event_name: "Stop" });
+    await nudge();
+    await settled();
+    expect(heard).toEqual(["finished"]);
+    expect(pushes()).toEqual(["finished"]);
   });
 
   it("is not settled by a nudge that comes late, in the next turn", async () => {
@@ -335,8 +396,10 @@ describe("what cannot be told", () => {
 
 describe("a new process under the same id", () => {
   it("starts from no tasks, and keeps the unread mark", () => {
+    const before = { working: false, waiting: true, event: "Stop", announced: false, background: 1 };
     activity.set(ID, { waiting: true, event: "Stop", background: 1, unawaited: 1 });
     endLeftoversOfOldProcess(ID);
-    expect(now()).toEqual({ waiting: true, event: "Stop", background: 0, unawaited: 0 });
+    expect(now()).toEqual({ waiting: true, event: "LeftoversDropped", background: 0, unawaited: 0, resultPending: false });
+    expect(notifyKindOf(new Map([[ID, before]]), { id: ID, ...now() })).toBeNull();
   });
 });

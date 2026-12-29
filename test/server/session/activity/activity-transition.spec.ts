@@ -249,18 +249,31 @@ describe("nextBackgroundActivity", () => {
       event: "Stop",
       background: 2,
       unawaited: 0,
+      resultPending: true,
       at: 5,
     });
   });
 
   it("is a no-op when the count did not move, absent counting as none", () => {
-    expect(nextBackgroundActivity({ background: 2 }, 2, "Stop", 5)).toBeNull();
+    expect(nextBackgroundActivity({ background: 2, resultPending: true }, 2, "Stop", 5)).toBeNull();
     expect(nextBackgroundActivity({}, 0, "Stop", 5)).toBeNull();
     expect(nextBackgroundActivity(undefined, 0, "Stop", 5)).toBeNull();
   });
 
   it("records a drop to none", () => {
-    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9)).toEqual({ background: 0, unawaited: 0, event: "Stop", at: 9 });
+    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9)).toEqual({
+      background: 0,
+      unawaited: 0,
+      resultPending: false,
+      event: "Stop",
+      at: 9,
+    });
+  });
+
+  it("says that the end of a turn that left some is still to be told, even when the count did not move, for a Stop alone", () => {
+    expect(nextBackgroundActivity({ background: 2, resultPending: false }, 2, "Stop", 9)).toMatchObject({ resultPending: true });
+    expect(nextBackgroundActivity({ background: 1, resultPending: true }, 2, "StopFailure", 9)).toMatchObject({ resultPending: false });
+    expect(nextBackgroundActivity({}, 1, "EndedWhileDown", 9)).toMatchObject({ resultPending: false });
   });
 
   it("records tasks that turn out to be unawaited, even when the count of the rest stays", () => {

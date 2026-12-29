@@ -473,12 +473,13 @@ describe("the reap timer", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it("leaves nothing to say of what a reaped session had running", async () => {
+  it.each([true, false])("leaves nothing to say of what an ended session had running (with a terminal here: %s)", async (hasTerminal) => {
     const lifecycle = createSessionLifecycle(makeDeps());
     const push = vi.fn();
-    ptys.set(ID, fakeEntry());
+    if (hasTerminal) ptys.set(ID, fakeEntry());
     const look = async () => ({ servers: 1, work: 0, unknown: 0 });
-    const watched = watchLeftovers({ ...lifecycle, look }, ID, { tasks: { shells: ["b1"], others: 0 }, hasResult: true, push });
+    lifecycle.setBackground(ID, 1, "Stop");
+    const watched = watchLeftovers({ ...lifecycle, look }, ID, { tasks: { shells: ["b1"], others: 0 }, push });
     lifecycle.reap(ID);
     await watched;
     expect(push).not.toHaveBeenCalled();

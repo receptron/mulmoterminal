@@ -17,6 +17,7 @@ export interface RestartActivity {
   at?: number;
   background?: number;
   unawaited?: number;
+  resultPending?: boolean;
   dialogs?: readonly OpenDialog[];
   presumedIdle?: boolean;
 }
@@ -33,6 +34,8 @@ export interface PersistedActivity {
   background?: number;
   // Tasks that run on with nobody waiting for them (#4386), which a reap would kill. Absent when none.
   unawaited?: number;
+  // The end of its last turn is still to be told (#4386). Absent when not.
+  resultPending?: true;
   // The dialogs it is stopped on (#4225): the agent does not announce one again. Absent when none.
   dialogs?: readonly OpenDialog[];
   // Idle by the agent's own record alone (presumed-idle.ts). Absent when not.
@@ -49,6 +52,8 @@ const isTaskCount = (value: unknown): value is number => typeof value === "numbe
 const persistedBackground = (value: unknown): { background?: number } => (isTaskCount(value) ? { background: value } : {});
 
 const persistedUnawaited = (value: unknown): { unawaited?: number } => (isTaskCount(value) ? { unawaited: value } : {});
+
+const persistedPending = (value: unknown): { resultPending?: true } => (value === true ? { resultPending: true } : {});
 
 const persistedDialogs = (value: unknown): { dialogs?: readonly OpenDialog[] } => {
   const dialogs = readOpenDialogs(value);
@@ -80,6 +85,7 @@ export function buildActivitySnapshot(
         ...persistedAt(a.at),
         ...persistedBackground(a.background),
         ...persistedUnawaited(a.unawaited),
+        ...persistedPending(a.resultPending),
         ...persistedDialogs(a.dialogs),
         ...persistedPresumption(a.presumedIdle),
       };
@@ -141,6 +147,7 @@ export function parseActivityState(raw: unknown, isValidId: (id: string) => bool
       ...persistedAt(v.at),
       ...persistedBackground(v.background),
       ...persistedUnawaited(v.unawaited),
+      ...persistedPending(v.resultPending),
       ...persistedDialogs(v.dialogs),
       ...persistedPresumption(v.presumedIdle),
     });

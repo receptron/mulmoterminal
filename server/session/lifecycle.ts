@@ -176,6 +176,7 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
 /** Whether what ran under it was told to end, and took it: false when it had no terminal here, or tmux did not end it. */
 function reap(deps: SessionLifecycleDeps, id: string): boolean {
   cancelReap(id);
+  forgetLeftovers(id); // also of one that has no terminal here
   const entry = ptys.get(id);
   if (!entry) return false; // already reaped
   ptys.delete(id);
@@ -221,7 +222,6 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
   noteTurnHeard(id);
-  forgetLeftovers(id);
   permissionAsks.delete(id);
   dropDialogs(id);
   forgetAgentStartup(id);

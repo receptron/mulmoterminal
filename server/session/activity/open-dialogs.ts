@@ -3,6 +3,7 @@
 // its subagents) has at most one, but for a permission request and a form of calls made side by side: nothing
 // reports that the request was granted, so it stays until its call ends. Kept with the activity record, so a
 // restart does not lose it. Pure.
+import { SUBAGENT_STOP_EVENT } from "./background-tasks.js";
 import { createHash } from "node:crypto";
 import { ASK_QUESTION_TOOL } from "../../../common/askQuestion.js";
 import { isRecord } from "../../../common/isRecord.js";
@@ -37,7 +38,7 @@ export interface DialogHook {
 
 const NONE: readonly OpenDialog[] = [];
 const ENDS_CALL: ReadonlySet<string> = new Set(["PostToolUse", "PostToolUseFailure"]);
-const ENDS_TURN: ReadonlySet<string> = new Set(["Stop", "StopFailure"]);
+const ENDS_TURN: ReadonlySet<string> = new Set(["Stop", "StopFailure", SUBAGENT_STOP_EVENT]);
 
 const ELICITATION = "elicitation_dialog";
 const ENDS_ELICITATION: ReadonlySet<string | undefined> = new Set(["elicitation_response", "elicitation_complete"]);

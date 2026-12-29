@@ -31,13 +31,16 @@ Every running entry of a Stop's `background_tasks` is treated as work the user w
 - Both are persisted, and a detached session with either is not reaped, marked done or not. One stopped on a dialog keeps the long grace
   (#541). A new process under the same id starts from none. The user's own `sessionIdleReapDays` sweep is as before: it ends what nobody
   has attached to for days.
-- A turn that failed, one left by `/clear` or `/resume`, and one with a dialog open are settled without a mark, a sound or a push.
+- `resultPending` says that the end of the turn is still to be told. A Stop that left something waited for sets it. The next turn, a
+  move to another conversation (`/clear`, `/resume`) and the telling itself clear it. It is persisted, so nothing has to be inferred
+  after a server restart. Without it, or with a dialog open, a turn is settled without a mark, a sound or a push.
 - The beep: a cell being watched raises no attention flag, so the drop of the background count is what ends the turn there.
 
 ## Accepted
 
 - A test run that opens a port for a moment can read as done early. The turn that reports its result says done again.
-- After a server restart what the Stop left is not known, so the idle nudge reads as "cannot tell".
+- After a server restart what the Stop left is not known, subagents included, so the idle nudge reads as "cannot tell".
+- A turn that was left running by the version before this one has no `resultPending`: its cell goes idle at the nudge, once.
 
 ## Not here
 

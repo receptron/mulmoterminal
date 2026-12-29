@@ -251,6 +251,19 @@ describe("the persisted background count", () => {
   });
 
   // A server is what a reap would kill too, and it outlives a restart as well (#4386).
+  it("comes back with what is still to be told of the turn, and with no more than the file says", () => {
+    const snapshot = buildActivitySnapshot(
+      [
+        ["a", { background: 1, resultPending: true }],
+        ["b", { background: 1, resultPending: false }],
+      ],
+      never,
+    );
+    expect(snapshot).toEqual({ a: P({ background: 1, resultPending: true }), b: P({ background: 1 }) });
+    expect(parseActivityState(snapshot, anyId)[0]).toMatchObject({ resultPending: true });
+    expect(parseActivityState({ a: { ...P({ background: 1 }), resultPending: "yes" } }, anyId)[0]).not.toHaveProperty("resultPending");
+  });
+
   it("is kept apart from the unawaited, which keep an idle session on record by themselves", () => {
     const snapshot = buildActivitySnapshot([["a", { background: 0, unawaited: 1 }]], never);
     expect(snapshot).toEqual({ a: P({ unawaited: 1 }) });
