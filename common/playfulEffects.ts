@@ -1,6 +1,6 @@
 // The `playfulEffects` setting and the heat a session reports to the browser. Both sides decide
-// from it: the server skips measuring when it is "off" and sends the heat frame, the browser picks
-// the picture and draws the level.
+// from it: the server serves the setting and sends the heat frame, the browser picks the picture and
+// draws the level.
 import { isRecord } from "./isRecord.js";
 
 export const HEAT_PATTERNS = ["bomb", "volcano", "kettle", "rocket", "dynamite", "balloon", "skull", "sumo", "ufo", "sento", "train"] as const;

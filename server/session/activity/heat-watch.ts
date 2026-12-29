@@ -1,14 +1,15 @@
-// Measures how hard each connected session is working and tells its browser (playfulEffects).
+// Measures how much CPU each connected session uses and tells its browser, for the playfulEffects
+// pictures and the roster's burner (#4387). The setting is the browser's to apply: "off" hides the
+// pictures, not the burner.
 //
 // One `ps` and one tmux listing per tick, for every session at once, and only while some browser
-// is connected and the setting is not "off" — an unwatched server spawns nothing.
+// is connected — an unwatched server spawns nothing.
 import type { HeatLevel } from "../../../common/playfulEffects.js";
 import { emptyHeatTrack, nextHeat, type HeatTrack } from "./heat-track.js";
 import type { ProcessRow } from "../../infra/process/process-list.js";
 import { sessionCpuPercent } from "../list/session-cpu.js";
 
 export interface HeatWatchDeps {
-  enabled: () => boolean;
   /** Each session a browser is attached to, keyed to that browser's socket. */
   connectedSessions: () => ReadonlyMap<string, object>;
   listProcesses: () => Promise<ProcessRow[] | null>;
@@ -63,7 +64,7 @@ export function createHeatWatch(deps: HeatWatchDeps) {
   /** One measurement. Skipped while another is still running, or when nobody is watching. */
   async function tick(): Promise<void> {
     const connected = deps.connectedSessions();
-    if (!deps.enabled() || connected.size === 0) {
+    if (connected.size === 0) {
       // The next measurement is against a fresh listing, not one taken before the pause, and no
       // history survives it.
       baseline = null;

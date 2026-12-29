@@ -14,6 +14,7 @@ import { screenTabsKo } from "./screenTabs/ko";
 import { requestTimeoutKo } from "./requestTimeout/ko";
 import { appLauncherKo } from "./appLauncher/ko";
 import { gridRestoreKo } from "./gridRestore/ko";
+import { rosterStatusKo } from "./rosterStatus/ko";
 import { noCellKo } from "./noCell/ko";
 import { gridDeepLinkKo } from "./gridDeepLink/ko";
 import { launchedBehindKo } from "./launchedBehind/ko";
@@ -513,13 +514,7 @@ export const ko: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "실행 중",
-      blocked: "입력 대기",
-      done: "완료",
-      idle: "대기",
-      background: "백그라운드 실행 중",
-    },
+    ...rosterStatusKo,
     work: {
       planning: "계획 중",
       implementing: "편집 중",
