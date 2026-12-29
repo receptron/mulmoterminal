@@ -10,7 +10,7 @@
 // while the caller keeps its reactive maps.
 import { AGENT_TITLE_MAX, type AgentTitleKind } from "../../common/agentTitle";
 import { sessionDisplayName } from "../../common/sessionMemo";
-import type { Cell } from "./gridTabs";
+import { isShellLauncher, type Cell } from "./gridTabs";
 import type { CockpitRow } from "./TerminalGrid.vue";
 import type { AttentionStatus } from "./attentionStatus";
 import { rosterAgent } from "./rosterAgent";
@@ -81,12 +81,22 @@ const mayBeSuppressed = (summary: string, prompt: string | null, kind: AgentTitl
 const agentSummary = (agentTitle: string | null, prompt: string | null, kind: AgentTitleKind | null): string | null =>
   agentTitle !== null && mayBeSuppressed(agentTitle, prompt, kind) ? null : agentTitle;
 
+/** What a cell runs, where that tells it from its neighbours: every plain shell is labelled the same. */
+const runLabel = (c: Cell): string | null => c.command?.label || (c.launcher && !isShellLauncher(c.launcher) ? c.launcher.label : null) || null;
+
+/** What the row goes by, or null when nothing yet tells it from the next row in its directory. The cell
+ *  header's tiers (cellHeaderText), so a row and its cell go by one name — which is why the agent-store
+ *  title the summary line admits is not among them. */
+const rowName = (c: Cell, meta: SessionMetaView): string | null =>
+  sessionDisplayName(meta.memo, meta.customTitle, meta.aiTitle, meta.lastPrompt) || runLabel(c);
+
 export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
   const metaKey = activityKeyOf(c);
   const meta = (metaKey ? look.meta(metaKey) : undefined) ?? EMPTY_SESSION_META;
   // The phase and chrome are this machine's directories'; a remote cell's cwd is a path on its host.
   const localCwd = onThisMachine(c.remoteHost, c.cwd);
   const chrome = (localCwd ? look.chrome(localCwd) : undefined) ?? NO_CHROME;
+  const name = rowName(c, meta);
   return {
     uid: c.uid,
     cwd: c.cwd,
@@ -105,9 +115,8 @@ export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
     prompt: meta.lastPrompt,
     response: meta.lastResponse,
     fallback: fallbackLabel(c),
-    // The cell header's tiers (cellHeaderText), so a compact row and its cell go by one name — which
-    // is why the agent-store title the summary line admits is not among them.
-    title: sessionDisplayName(meta.memo, meta.customTitle, meta.aiTitle, meta.lastPrompt) || (fallbackLabel(c) ?? ""),
+    name,
+    title: name ?? fallbackLabel(c) ?? "",
     phase: (localCwd ? look.phase(localCwd) : undefined) ?? NO_PR_PHASE,
     workPhase: meta.workPhase,
     collection: meta.collection,
