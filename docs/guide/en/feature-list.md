@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 18.0.0
+as_of: 18.1.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -25,10 +25,12 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 
 ### Seeing and arranging
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
-- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. Work an agent left running in the background keeps the cell working, with a still dot. The toolbar counts them across all pages, and the browser tab's icon shows the state too
+- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. Work an agent left running in the background keeps the cell working; a server left running does not. The toolbar counts them across all pages, and the browser tab's icon shows the state too
 - Order cells by "Attention first", "Manual" or "Project priority", or by orders of your own (`gridOrders`: by state, by when a cell reached it, by project rank), listed in the same menu and kept across a restart; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
-- The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
+- The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), shrink idle rows to one line, or fold into a thin strip of status marks
+- A small flame on a working session shows how hard it works (low, blue, or a moving red one for many agents or high CPU), with the number of busy agents; an hourglass marks one that has reported nothing for 10 minutes
+- A stove above the roster has one burner per project, as hot as its busiest session, outlined while one waits for you, with its number of sessions; click it to go there, or fold it to a line
 - A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
 - Headers and lists show the session's AI-given name, the conversation's name in Claude Code, Codex or Antigravity (/rename), and a one-line note of your own
 - Full-screen screens (Library, Skills, Rooms, Files, …) open over the grid, with a row of tabs for the screens opened; each collection and feed opened gets a tab of its own
@@ -284,7 +286,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming
 
 ### 3D and sound
-- Build ShapeScript 3D models, with surface patterns written as small functions (on screen only), and export them (USDZ, GLB, STL); publish to a public gallery
+- Build ShapeScript 3D models, with surface patterns written as small functions, clouds, mist, water and wind (on screen only), and export them (USDZ, GLB, STL); publish to a public gallery
 - Assemble solid models of parts, with an inspection report and STEP, STL and drawings
 - Write short jingles and sound effects, played with a waveform; save as MIDI
 

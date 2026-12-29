@@ -4,6 +4,36 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@18.1.0 — 2026-12-30
+
+> **Setup guide:** [18.1.0 — See which session is working hardest, and one burner per project](https://receptron.github.io/mulmoterminal/guide/en/v18.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.1.0.html))
+
+The roster shows how hard each session works and which project needs a look (#4387), and a cell no longer reads as working because of something that never ends. Nothing has to be configured.
+
+### Features
+
+- [#4393](https://github.com/receptron/mulmoterminal/pull/4393) — a working row of the cockpit roster has a burner in place of its dot: low when only background work is left, blue while the agent works, red and moving when five or more agents sent a prompt or tool hook in the last minute or the session's CPU has been high for a while. The number of active agents is beside it. `playfulEffects: "off"` now only hides the pictures: the CPU is measured either way, since the burner reads it.
+- [#4398](https://github.com/receptron/mulmoterminal/pull/4398) — the same burner in the cell headers, the thumbnails and the folded roster.
+- [#4400](https://github.com/receptron/mulmoterminal/pull/4400) — an hourglass on a session that says it is running but has reported nothing (a hook, or a record in Codex's rollout) for 10 minutes. The count starts again when the server restarts.
+- [#4401](https://github.com/receptron/mulmoterminal/pull/4401) — a stove above the roster: one burner per project, as hot as its hottest session, outlined in amber while one waits. A click enlarges the session waiting, else the hottest. A project is a repository by its remote, so clones and worktrees share a burner. It shows once two projects are open; `cockpitStove: false`, or the switch in Settings, takes it away.
+- [#4408](https://github.com/receptron/mulmoterminal/pull/4408) — the stove is a band that stays above the scrolling rows, and its heading folds it to one line (#4407). The browser remembers which.
+- [#4410](https://github.com/receptron/mulmoterminal/pull/4410) — a burner says how many sessions its project has open (#4409).
+- [#4402](https://github.com/receptron/mulmoterminal/pull/4402) — Enma, the king of hell, looks out of the red flame of about one session in three. `playfulEffects: "off"` removes him and leaves the flame.
+- [#4395](https://github.com/receptron/mulmoterminal/pull/4395) — Settings → Waiting rows → Shrink idle rows to one line (`cockpitIdleOneLine`, off by default) cuts an idle roster row to its header bar with the session's name.
+- [#4388](https://github.com/receptron/mulmoterminal/pull/4388), [#4406](https://github.com/receptron/mulmoterminal/pull/4406) — `@gui-chat-plugin/shapescript` 8.43 to 8.91: volumetric clouds, fog, smoke and steam (`volume`), optical surfaces with planar reflection and refraction, wind per surface, scattering by density, interactive surfaces, and replay of baked physics. No export of the main entry was removed. The definition of `presentShapeScript` grows by some 7%.
+
+### Fixes
+
+- [#4392](https://github.com/receptron/mulmoterminal/pull/4392) — a background server is not work being waited for (#4386). When a turn leaves only processes that listen on a TCP port, the cell is done, with its sound and push. Claude Code's `idle_prompt` no longer turns a cell to "needs input" while background work is known to run. Where a server cannot be told apart, as on Windows, the idle nudge marks the cell done.
+- [#4391](https://github.com/receptron/mulmoterminal/pull/4391) — a claude.ai artifact comment watch does not keep a cell in the background (#4389).
+- [#4397](https://github.com/receptron/mulmoterminal/pull/4397) — a hook that arrives after its session was closed no longer marks the session again or sends a push (#4396).
+- [#4399](https://github.com/receptron/mulmoterminal/pull/4399) — `generateImage` saves the picture to `artifacts/images/YYYY/MM/` in the workspace and tells the agent the path. Before, the agent had nothing to read or pass to another tool. Nothing removes the saved files.
+
+### Internal
+
+- [#4403](https://github.com/receptron/mulmoterminal/pull/4403), [#4404](https://github.com/receptron/mulmoterminal/pull/4404), [#4405](https://github.com/receptron/mulmoterminal/pull/4405) — the spec of #4397 expects the path Windows gives; the same fix had been merged twice, and the second import is gone.
+- [#4390](https://github.com/receptron/mulmoterminal/pull/4390) — dependencies updated: `@mulmoclaude/core` 7.17, `collection-plugin` 7.4, `accounting-plugin` 6.2.1 and `vue-i18n` 11.7 as the lower bounds, and development tools.
+
 ## mulmoterminal@18.0.0 — 2026-12-27
 
 > **Setup guide:** [18.0.0 — Codex cells named by their conversation, and one 3D block gone](https://receptron.github.io/mulmoterminal/guide/en/v18.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.0.0.html))
