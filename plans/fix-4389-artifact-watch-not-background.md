@@ -25,7 +25,8 @@ no `command`, and `description` starts with `live updates for artifact `.
   `attached via /artifacts`, `resume requested`).
 
 None of this shape is documented. If the wording changes, the watch is counted again, as before
-this fix; real work is not reported as done.
+this fix. A WebSocket Monitor whose own description opens with the same words would be read as done;
+the prefix is not narrowed to the artifact URL, since only one of its forms was seen in a hook.
 
 ## Not covered
 
