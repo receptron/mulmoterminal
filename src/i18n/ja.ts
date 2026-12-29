@@ -14,6 +14,7 @@ import { screenTabsJa } from "./screenTabs/ja";
 import { requestTimeoutJa } from "./requestTimeout/ja";
 import { appLauncherJa } from "./appLauncher/ja";
 import { gridRestoreJa } from "./gridRestore/ja";
+import { rosterStatusJa } from "./rosterStatus/ja";
 import { noCellJa } from "./noCell/ja";
 import { gridDeepLinkJa } from "./gridDeepLink/ja";
 import { launchedBehindJa } from "./launchedBehind/ja";
@@ -429,6 +430,8 @@ export const ja: Messages = {
       finished: "終わっただけの",
       blink: "待っている行を点滅させる",
       compact: "コンパクト表示（見出しとセッション名だけ）",
+      idleOneLine: "待機の行を 1 行に縮める（セッション名だけ）",
+      stove: "行の上に、プロジェクトごとのコンロを出す（2 つ以上開いているとき）",
       linesTitle: "1 行あたりの行数",
       linesHint: "各行をどこまで表示してから打ち切るか。増やすほど 1 つを読みやすくなり、画面に収まるセッション数は減ります。",
       fields: {
@@ -517,13 +520,7 @@ export const ja: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "実行中",
-      blocked: "入力待ち",
-      done: "完了",
-      idle: "待機",
-      background: "裏で作業中",
-    },
+    ...rosterStatusJa,
     work: {
       planning: "計画中",
       implementing: "編集中",

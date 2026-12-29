@@ -38,6 +38,8 @@ const bannerCount = (inCopyMode: boolean) => {
     scrolledUpInApp: false,
     heatLevel: 0,
     heatFinales: 0,
+    activeAgents: 0,
+    isSilent: false,
     sessionEnded: false,
     commandExited: false,
   });

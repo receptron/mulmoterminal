@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { AGENT_TITLE_MAX } from "../../../common/agentTitle";
-import { rosterRow, fallbackLabel, type RosterLookups, type RowChrome } from "../../../src/components/rosterRow";
+import { projectDirs, rosterRow, fallbackLabel, type RosterLookups, type RowChrome } from "../../../src/components/rosterRow";
+import { scriptRunCommand } from "../../../src/components/runCommand";
 import type { Cell } from "../../../src/components/gridTabs";
 import type { SessionMetaView } from "../../../src/components/rosterPhase";
 
@@ -10,6 +11,7 @@ const lookups = (over: Partial<RosterLookups> = {}): RosterLookups => ({
   meta: () => undefined,
   chrome: () => undefined,
   phase: () => undefined,
+  project: () => undefined,
   status: () => undefined,
   inBackground: () => undefined,
   ...over,
@@ -30,6 +32,46 @@ const META: SessionMetaView = {
   collection: { slug: "invoices", icon: "receipt_long", title: "Invoices" },
 };
 const CHROME: RowChrome = { headerColor: "#111", headerTextColor: "#fff", iconUrl: "/logo.png" };
+
+const LAUNCHER: NonNullable<Cell["launcher"]> = { index: 0, label: "dev" };
+const PROJECT = { key: "acme/app", name: "Acme/App" };
+
+describe("rosterRow — the project the stove groups it by (#4387)", () => {
+  const known = lookups({ project: () => PROJECT });
+
+  it.each([
+    ["a session", cell(), PROJECT],
+    ["a launcher with no session yet", cell({ session: null, launcher: LAUNCHER }), PROJECT],
+    ["a command, which names its directory itself", cell({ session: null, cwd: null, command: scriptRunCommand({ index: 0, label: "dev" }, "/b") }), PROJECT],
+    ["a cell that runs nothing", cell({ session: null }), null],
+    ["a cell with no directory", cell({ cwd: null }), null],
+  ])("%s", (_name, of, expected) => {
+    expect(rosterRow(of, known).project).toEqual(expected);
+  });
+
+  it("asks about the directories of this machine's cells, a command's included", () => {
+    const command = scriptRunCommand({ index: 0, label: "dev" }, "/b");
+    const remote = { remoteHost: "box" } as Partial<Cell>;
+    const cells = [
+      cell({ cwd: "/a" }),
+      cell({ cwd: null, command }),
+      cell({ cwd: null }),
+      cell({ cwd: "/r", ...remote }),
+      cell({ cwd: null, command, ...remote }),
+    ];
+    expect([...projectDirs(cells)]).toEqual(["/a", "/b"]);
+    expect(rosterRow(cells[4], known).project).toEqual({ key: "box:/b", name: "box:/b" });
+  });
+
+  it("is null until the server has said", () => {
+    expect(rosterRow(cell(), lookups()).project).toBeNull();
+  });
+
+  it("is a remote cell's own directory, which this machine's answer for the same path does not name", () => {
+    const remote = { key: "box:/a", name: "box:/a" };
+    expect(rosterRow(cell({ remoteHost: "box" } as Partial<Cell>), known).project).toEqual(remote);
+  });
+});
 
 describe("rosterRow — the peer name (#3237)", () => {
   it("carries the name other Claude Code sessions message the cell by, or null", () => {
@@ -153,7 +195,7 @@ describe("rosterRow — the summary line (#2123)", () => {
 
 describe("rosterRow", () => {
   it("carries every field a row shows through from the four lookups", () => {
-    const row = rosterRow(cell(), lookups({ meta: () => META, chrome: () => CHROME, phase: () => "ready", status: () => "working" }));
+    const row = rosterRow(cell(), lookups({ meta: () => META, chrome: () => CHROME, phase: () => "ready", project: () => PROJECT, status: () => "working" }));
     expect(row).toEqual({
       uid: 1,
       cwd: "/a",
@@ -166,9 +208,11 @@ describe("rosterRow", () => {
       prompt: "fix the parser",
       response: "done",
       fallback: "starting…",
+      name: "before the demo",
       title: "before the demo",
       phase: "ready",
       workPhase: "implementing",
+      project: PROJECT,
       collection: { slug: "invoices", icon: "receipt_long", title: "Invoices" },
       headerColor: "#111",
       headerTextColor: "#fff",
@@ -289,6 +333,17 @@ describe("rosterRow — the title a compact row keeps (#3270)", () => {
   it("falls back to what the cell runs, skipping empty tiers", () => {
     expect(titleOf({ memo: "", aiTitle: "", lastPrompt: null })).toBe("starting…");
     expect(rosterRow(cell({ session: null }), lookups()).title).toBe("empty");
+  });
+
+  it("is also the row's name, except where that would not tell it from another row", () => {
+    const nameOf = (over: Partial<Cell>, meta?: SessionMetaView) => rosterRow(cell(over), lookups({ meta: () => meta })).name;
+    expect(nameOf({}, META)).toBe("before the demo");
+    expect(nameOf({ command: { label: "Build" } } as Partial<Cell>)).toBe("Build");
+    expect(nameOf({ launcher: { label: "dev" } } as Partial<Cell>)).toBe("dev");
+    expect(nameOf({ launcher: { shell: true, label: "shell" } } as Partial<Cell>)).toBeNull();
+    expect(nameOf({ launcher: { shell: true, label: "shell" } } as Partial<Cell>, META)).toBe("before the demo");
+    expect(nameOf({})).toBeNull();
+    expect(nameOf({ session: null })).toBeNull();
   });
 });
 

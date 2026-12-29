@@ -13,6 +13,9 @@
 import { computed, toRef } from "vue";
 import DirBadge from "./DirBadge.vue";
 import DirIcon from "./DirIcon.vue";
+import BurnerMark from "./BurnerMark.vue";
+import { burnerOfProgram } from "./burner";
+import { connView } from "../composables/useTerminalConnections";
 import CellChromeButtons from "./CellChromeButtons.vue";
 import CellPathMenu from "./CellPathMenu.vue";
 import CockpitRowMenu from "./CockpitRowMenu.vue";
@@ -77,6 +80,8 @@ const props = defineProps<
     // The terminal slot the path menu's Insert a file path types into, or null when this cell takes
     // no inserts (see CellPathMenu).
     slotKey: string | null;
+    // The session running in it, once it has one.
+    sessionId?: string | null;
     // A filmstrip thumbnail's ⋮ (the roster row's menu), or null. Command and launcher cells cannot
     // be set aside or marked, so theirs holds moving and closing.
     rowMenu?: RowMenuModel | null | undefined;
@@ -99,6 +104,9 @@ const { config: dirConfig, cellStyle, headerStyle } = useCellChrome(toRef(() => 
 
 const dirDisplay = computed(() => formatCwd(props.cwd, props.home));
 
+// As its roster row does (burner.ts). Null for a command cell, which hands over no slot.
+const burner = computed(() => (props.slotKey === null || props.finished ? null : burnerOfProgram(connView.get(props.slotKey), props.sessionId ?? null)));
+
 const isWorkspace = computed(() => isSameDirPath(props.cwd, props.defaultCwd));
 
 // The header shows the path shortened to fit; the tip is the full one. Anchored on the dir span
@@ -119,7 +127,9 @@ function onHeaderClick(event: MouseEvent) {
       <div class="cell-header" :class="[CELL_HEADER, expanded ? '' : `is-zoomable ${CELL_HEADER_ZOOMABLE}`]" :style="headerStyle" @click="onHeaderClick">
         <!-- Leads the row, ahead of the status dot — the browser-tab position (see TerminalCell). -->
         <DirIcon :src="dirConfig.iconUrl" />
+        <BurnerMark v-if="burner" class="cell-dot is-working" :burner="burner" />
         <span
+          v-else
           class="cell-dot"
           :class="[CELL_DOT, finished ? `is-idle ${CELL_DOT_IDLE}` : `is-working ${CELL_DOT_WORKING}`]"
           :data-tip="finished ? idleTitle : t('tips.cell.running')"

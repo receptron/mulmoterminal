@@ -1,6 +1,8 @@
 // The one step every agent spawner ends on: start the program in a pty, log the start line, and
 // register the entry. What differs per agent — the program, its argv, its environment, the note on
 // the start line — is decided by the spawner and handed in; nothing here chooses any of it.
+import { endLeftoversOfOldProcess } from "../activity/turn-leftovers.js";
+import { isStartedHere } from "./started-here.js";
 import type { WebSocket } from "ws";
 import { isTerminalAgent, type SessionAgent } from "../../../common/sessionAgent.js";
 import { ptySpawn, ptyWouldReattach, SpawnRefusedError, type PtySpawnEnv } from "./pty-spawn.js";
@@ -100,5 +102,6 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   if (reattached && asksFirst && mayCarryMark(agent)) noteStillAsking(sessionId);
   if (reattached) settleOnFirstOutput(sessionId, term);
   else endDialogsOfOldProcess(sessionId);
+  if (isStartedHere(entry)) endLeftoversOfOldProcess(sessionId);
   return { entry, spawnedAtMs, reattached };
 }

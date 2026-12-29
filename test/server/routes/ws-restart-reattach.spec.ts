@@ -49,6 +49,9 @@ const cwdLog = { hydrated: Promise.resolve() };
 const markDevTerminalSession = vi.fn();
 vi.mock("../../../server/session/registry.js", () => ({
   ptys,
+  activity: new Map(),
+  claudeSessionIds: new Map(),
+  permissionAsks: new Map(),
   sessionCwd: () => mocks.rememberedCwd,
   rememberedSessionDir: () => mocks.rememberedCwd,
   get devTerminalCwdsHydrated() {

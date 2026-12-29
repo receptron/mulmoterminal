@@ -969,6 +969,8 @@ The Settings modal (the gear button) persists per-user UI choices to `~/.mulmote
 | `autoDirIcon` | Whether a project that sets no `icon` shows the favicon its repository already ships (`public/favicon.svg`, `apple-touch-icon.png`, a web manifest — first hit wins, ordered by how the image survives at 14px). **On by default**; Settings → **Directory appearance** has the switch. A single project opts out with `"icon": false` in its own `.mulmoterminal.json`, which this does not override. A key that was written and got it wrong shows nothing rather than falling back — a broken setting has to look broken. `true` / `false` only. |
 | `cockpitLines` | `{ summary, prompt, response }` — how many lines each **cockpit-roster** row shows before it clamps (default `2` / `2` / `3`, each clamped to `1`–`20`). Raising them trades how many sessions fit on screen for reading a long one in place. Three steppers in Settings → **Waiting rows**. |
 | `cockpitCompact` | `true` cuts each cockpit-roster row to its header and one line naming the session (memo, `/rename` name, AI title or last prompt). Default `false`. A checkbox in Settings → **Waiting rows**. |
+| `cockpitIdleOneLine` | `true` cuts an **idle** cockpit-roster row to its header bar alone, with the session's name where the directory was, so the busy rows stand out. The other rows keep their lines. Default `false`. A checkbox in Settings → **Waiting rows**. |
+| `cockpitStove` | `false` takes away the **stove**: one burner per project above the cockpit roster, as hot as the project's hottest session and outlined in amber while one of them waits for you. Shown only while sessions of two or more projects are open; click a burner to enlarge the session waiting for you, else the hottest. Default `true`. Also **Settings → Waiting rows**. |
 | `usageGauge` | Whether the grid header draws the 5h / 7d **usage gauge** for Claude and Codex. Claude is measured by a hidden `claude` making one API call, which counts against those windows; it runs in a folder of MulmoTerminal's own, `~/.mulmoterminal/probe`, which MulmoTerminal marks as trusted in Claude Code's config before the first check (if that cannot be written, the gauge's hover text asks you to accept the prompt there once). **On by default**; `false` hides the gauge and measures nothing. Settings → **Grid header read-outs** has the switch. |
 | `usageProbeIntervalMinutes` | How many minutes Claude's reading may age before the gauge measures it again. **Default `10`**, whole minutes from 2 to 60. Settings → **Grid header read-outs** has the stepper. |
 | `showLoadAverage` | Whether the grid header draws this machine's **load average** beside the 5h / 7d usage windows, as a percentage of its cores (`load 334%` = a 20-core machine with 66.8 runnable processes). **On by default**; amber at 100%, red at 200%, hover for the raw 1 / 5 / 15-minute figures. Settings → **Grid header read-outs** has the switch. A host that keeps no load average (Windows) shows nothing rather than `0%`, whatever this says. `true` / `false` only. |
@@ -2099,7 +2101,7 @@ narrow and tall for one record you are discussing — and each position keeps it
   that file; changes to it take effect when MulmoTerminal restarts.
 - **Grid of parallel sessions** — the ＋ Terminal / grid view runs many sessions at once,
   auto-sizing by count across pages. Cell borders signal state at a glance — **working**
-  (pulsing blue), **blocked** (amber — needs a permission / answer), **done** (blue —
+  (blue, with a small burner), **blocked** (amber — needs a permission / answer), **done** (green —
   finished, output unreviewed), and **idle** — and the toolbar shows a tally across all
   pages so you notice an off-screen cell that needs you.
 - **Zoom & filmstrip** — a cell's **⤢** enlarges one agent while the rest shrink to
@@ -2118,7 +2120,7 @@ narrow and tall for one record you are discussing — and each position keeps it
 ![Zoom — one agent enlarged, the others as a filmstrip along the bottom](https://raw.githubusercontent.com/receptron/mulmoterminal/main/docs/guide/images/grid-zoom.png)
 
 - **Set a terminal aside** — the bed button (a person asleep) in a cell's header **sinks** it: the tile, its
-  filmstrip thumbnail and its cockpit-roster row all fade, and the working dot stops pulsing.
+  filmstrip thumbnail and its cockpit-roster row all fade, and the flame of a busy session stops moving.
   The session stays **connected and keeps its whole history** — this is what to reach for
   instead of `/clear`-ing a cell you are done with for now, which resets the conversation just
   to change how the cell looks. The setting survives a reload. **Enlarging it keeps it faded** —

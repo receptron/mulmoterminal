@@ -258,8 +258,11 @@ both ends.
 >
 > **Work left running in the background counts as working.** When Claude Code ends its turn but leaves a
 > background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
-> dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
-> background**. The finished colour and the sound wait until the last of that work has reported back.
+> low flame in place of its dot, whose tooltip says that only background work is left (or the red one, when that work is heavy), and the roster badge says
+> **background**. The finished colour and the sound wait until the last of that work has reported back.
+> **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
+> back, so with only servers left the cell turns to finished once they are up, unless one takes several minutes to start. Where a server cannot be told apart, as on
+> Windows, a cell with only background commands left turns to finished about a minute after the turn, server or not.
 > A comment watch on a claude.ai artifact is not such work: a cell with only that left reads finished.
 
 ## Tiling many, pages, and reordering
@@ -300,8 +303,26 @@ everyone else is doing and how far along it is — this is the main screen for r
 
 ![The cockpit roster — a summary list of every session on the left, one agent enlarged on the right](../images/cockpit-roster.png)
 
+**How hard a session is working.** While a session works, its row shows a small burner instead of the status
+dot. A low blue flame means only background work is left, a blue flame means the agent is working, and a red
+flame means a lot is going on: five or more agents were given a prompt or used a tool in the last minute, or the session has
+used a lot of CPU for a while. With more than one agent, their number is beside the flame. Hover it to read the
+same in words. Subagents are counted for Claude Code. An agent that stays silent for more than a minute, thinking
+or waiting for one long command, is left out until its next prompt or tool. The same burner is in the header of the
+session's cell, in the grid and enlarged, in its thumbnail, and in the folded roster, where the number is in
+the tip only. A shell or a launcher keeps its dot while it is merely open and shows the red flame when it has used a lot of
+CPU for a while. A command cell always keeps its dot. The flame of a session you set aside does not move.
+
+**One burner per project.** With sessions of two or more projects open, a stove above the rows shows one burner per project,
+outlined in amber while one of its sessions waits for you. Click it to go there. See
+[One burner per project](config.html#cockpit-stove).
+
+**Gone quiet.** An hourglass beside a running session, in its row and in its cell's header, means MulmoTerminal has had no report from it for
+10 minutes or more: no tool use, no start or end of a turn. It may be stuck, or it may be waiting for something long, such as a build. It
+goes away with the next report. Restarting MulmoTerminal starts the count again.
+
 **Folding the roster.** When the terminal needs the width, choose **Collapse the roster** at the top of any
-row's ⋮ menu. The roster becomes a narrow rail with one status dot per session, in the same order and with the
+row's ⋮ menu. The roster becomes a narrow rail with one status dot (or burner) per session, in the same order and with the
 same rings: amber for waiting on you, green for finished. Hover a dot for the session's name, click it to
 enlarge that session, and right-click it for that row's menu. **Expand the roster** is at the top of that menu,
 and of the one ⋮ at the top of the rail. The fold is remembered by this browser, like the roster's width.

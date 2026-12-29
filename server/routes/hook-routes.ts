@@ -18,23 +18,37 @@ import { writtenFilePath } from "../files/tool-writes.js";
 import {
   activityHookEffects,
   claudeOwnSessionId,
+  isNudgeOverLeftovers,
   nextHookEvent,
   pushKindFor,
   resolveHookCwd,
   resolveHookSessionId,
+  startsOrEndsTurn,
+  type TurnFacts,
 } from "../session/activity/activity-hook.js";
+import { hasTasksRunning } from "../session/activity/activity-transition.js";
+import type { AgentHook } from "../session/activity/active-agents.js";
 import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
+import { hasJustEnded } from "../session/just-ended.js";
 import { noteTurnHeard } from "../session/activity/restored-working.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
+import { activity, claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
-import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
+import { SUBAGENT_STOP_EVENT, countOf, endsTurn, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
+import {
+  dropPendingResult,
+  endTurnOfClosed,
+  forgetLeftovers,
+  settleAtIdleNudge,
+  stopWaitingForEarlierTasks,
+  watchLeftovers,
+} from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -45,7 +59,7 @@ import {
   transcriptIdOf,
   unfollowFork,
 } from "../session/transcript/cleared-transcripts.js";
-import { conversationMove } from "../session/transcript/conversation-move.js";
+import { changesConversation, conversationMove, type ConversationMoveInput } from "../session/transcript/conversation-move.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { latestUserPrompt, readLatestResponse } from "../session/session-reads.js";
 import { notifyTaskFinished } from "../session/activity/task-push.js";
@@ -80,6 +94,10 @@ export interface HookDeps extends SessionActivityDeps {
   /** The dialogs on record moved on from `previous`. A dialog in a viewed cell is known only from
    *  this, since such a cell never raises `waiting` (#3895). Absent: nothing reacts to it. */
   noteDialogsMoved?: (sessionId: string, previous: readonly OpenDialog[]) => void;
+  /** Which agent of a live session a hook came from (#4387). Absent: nothing counts them. */
+  countAgentHook?: (sessionId: string, hook: AgentHook) => void;
+  /** A session was heard from (#4387), attached or not. Absent: nothing watches for silence. */
+  noteReport?: (sessionId: string) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -91,9 +109,27 @@ interface HookTurn {
   turnPrompt: string | undefined;
 }
 
+// What the turn left running, from the hook that ends it to the one that starts the next.
+function followLeftovers(deps: HookDeps, sessionId: string, fields: HookFields, facts: TurnFacts): void {
+  const { event, tasks, lastAssistantMessage: reply } = fields;
+  const push = () => void notifyTaskFinished(sessionId, "finished", { message: "", reply }, deps.uiPort);
+  const onFailure = (err: unknown) => console.error(`[leftovers] ${sessionId}: ${messageOf(err)}`);
+  if (isNudgeOverLeftovers(event, fields.notificationType, facts)) void settleAtIdleNudge(deps, sessionId, push).catch(onFailure);
+  if (tasks && facts.backgroundTasks) void watchLeftovers(deps, sessionId, { tasks, push }).catch(onFailure);
+}
+
+// Before anything is awaited: a look that ends meanwhile must not speak for a turn or a conversation that is over.
+function supersedeLeftovers(sessionId: string, { event, turn }: HookFields, body: Record<string, unknown>): void {
+  const isTurnBoundary = startsOrEndsTurn(event, turn);
+  if (isTurnBoundary) forgetLeftovers(sessionId);
+  if (isTurnBoundary || (event === "SessionStart" && changesConversation(moveInputOf(sessionId, body)))) dropPendingResult(sessionId);
+}
+
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
   const { event } = fields;
-  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, fields.turn), event);
+  const facts: TurnFacts = { ...fields.turn, hasLeftovers: hasTasksRunning(activity.get(sessionId)) };
+  if (event === "Stop" && fields.tasks === undefined) stopWaitingForEarlierTasks(deps, sessionId);
+  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, facts), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
   // decides the wording. Stop is one event per finished turn, so this fires once even
@@ -102,8 +138,9 @@ function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, a
   // The payload is handed over whole: what a push can say about this moment is what the hook
   // reported about it, and reading either half back off disk is what put the user's own prompt
   // on their phone (#1696).
-  const kind = pushKindFor(event, fields.notificationType, fields.turn);
+  const kind = pushKindFor(event, fields.notificationType, facts);
   if (kind) void notifyTaskFinished(sessionId, kind, { message: fields.message, reply: fields.lastAssistantMessage }, deps.uiPort);
+  followLeftovers(deps, sessionId, fields, facts);
   // A finished turn is the ONLY success signal a PTY-hosted agent gives us (#1070). It is not
   // a process exit — `claude` sits at its prompt afterwards — so a worker that never reaches
   // Stop (blocked on a permission dialog nobody can answer, or dead before its first turn) is
@@ -114,8 +151,11 @@ function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, a
   // gone rather than reworded. What keeps the behaviour unchanged is the registration side, not
   // this one: `runCompletionHook` is a no-op unless a hook was registered for the session, and
   // spawnBackgroundChat registers one only for claude, for the reason its own comment now gives.
-  if (event === "Stop")
-    void runCompletionHook(sessionId, { didError: false }, turn.source, turn.turnPrompt).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+  if (event === "Stop") reportTurnDone(sessionId, turn);
+}
+
+function reportTurnDone(sessionId: string, turn: HookTurn): void {
+  void runCompletionHook(sessionId, { didError: false }, turn.source, turn.turnPrompt).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
 // The tool fields of a hook body. Read rather than trusted: the payload is whatever the hook
@@ -160,7 +200,7 @@ async function handleToolHook(deps: HookDeps, sessionId: string, event: string, 
   const record = toolHookRecord(event, p);
   if (record?.phase === "start") {
     await deps.recordToolCallStart(sessionId, record.call);
-    offerQuestion(deps, sessionId, record.call);
+    if (!hasJustEnded(sessionId)) offerQuestion(deps, sessionId, record.call);
   }
   if (record?.phase === "end") {
     await deps.recordToolCallEnd(sessionId, record.call);
@@ -200,11 +240,13 @@ async function trackPromptForHeader(sessionId: string, prompt: string, cwd: stri
   lastPrompts.set(sessionId, preferredHeaderPrompt(lastPrompts.get(sessionId) ?? null, prompt));
 }
 
+const claudeIdOf = (body: Record<string, unknown>): string | null => claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
+
 /** Remember the id claude reports for ITSELF, when the body names a usable one. It is what lets
  *  the prompts pane keep reading a session whose id claude has re-minted — see registry.ts. */
 function rememberClaudeSessionId(sessionId: string, event: string, body: Record<string, unknown>): void {
   if (!speaksForConversation(event, body.source)) return;
-  const claudeId = claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
+  const claudeId = claudeIdOf(body);
   if (claudeId) claudeSessionIds.set(sessionId, claudeId);
 }
 
@@ -227,7 +269,21 @@ async function clearHeaderPrompt(deps: HookDeps, sessionId: string, claudeId: st
   // only the boundary leaves that pane empty until the next hook (#1749). This hook is where the id
   // is announced, so it is passed rather than read back from the live mapping.
   await markTranscriptCleared(sessionId, cwd, claudeId ?? undefined);
+  await showConversationMovedTo(deps, sessionId, cwd);
+}
+
+// What was shown is of the conversation it left, and would be read before the one it is in now.
+function forgetShownConversation(deps: HookDeps, sessionId: string): void {
+  lastPrompts.delete(sessionId);
+  lastResponses.delete(sessionId);
+  deps.forgetTitle(sessionId);
+}
+
+// The mark is for the next start of the session, and is kept whoever is left. The rest is for its cell.
+async function showConversationMovedTo(deps: HookDeps, sessionId: string, cwd: string | undefined): Promise<void> {
+  if (hasJustEnded(sessionId)) return forgetShownConversation(deps, sessionId);
   await showCurrentConversation(sessionId, cwd);
+  if (hasJustEnded(sessionId)) return forgetShownConversation(deps, sessionId);
   deps.forgetTitle(sessionId);
   deps.publishActivity(sessionId);
 }
@@ -243,6 +299,7 @@ async function applyHeaderHooks(deps: HookDeps, sessionId: string, event: string
   if (!effect) return;
   if (effect.kind === "prompt") {
     await trackPromptForHeader(sessionId, effect.text, cwd);
+    if (hasJustEnded(sessionId)) return;
     deps.noteTitleTurn(sessionId, effect.text);
     // Here rather than off the activity publish below: that one is suppressed when the working
     // flag does not MOVE, so a prompt sent into a turn that is already running announces nothing —
@@ -254,18 +311,20 @@ async function applyHeaderHooks(deps: HookDeps, sessionId: string, event: string
   void deps.maybeGenerateTitle(sessionId, cwd);
 }
 
+const moveInputOf = (sessionId: string, body: Record<string, unknown>): ConversationMoveInput => ({
+  source: body.source,
+  sessionId,
+  claudeId: claudeIdOf(body),
+  recordedSuccessor: clearedClaudeIdOf(sessionId),
+  marked: clearedTranscripts.has(sessionId),
+  recordedForkedFrom: forkedFromOf(sessionId),
+});
+
 // A `/clear` or an in-session `/resume` moved claude to another transcript, or a `/resume` brought
 // it back to ours (conversation-move.ts). Either way the header shows the conversation it is now in.
 async function applyConversationMove(deps: HookDeps, sessionId: string, body: Record<string, unknown>, cwd: string | undefined): Promise<void> {
-  const claudeId = claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
-  const move = conversationMove({
-    source: body.source,
-    sessionId,
-    claudeId,
-    recordedSuccessor: clearedClaudeIdOf(sessionId),
-    marked: clearedTranscripts.has(sessionId),
-    recordedForkedFrom: forkedFromOf(sessionId),
-  });
+  const claudeId = claudeIdOf(body);
+  const move = conversationMove(moveInputOf(sessionId, body));
   if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
   // The same conversation under another id: the header and title still describe it (#3538). The
@@ -293,17 +352,20 @@ async function showCurrentConversation(sessionId: string, cwd: string | undefine
 // left, so they are re-read from ours, the same way a move away sets them.
 async function returnToOwnConversation(deps: HookDeps, sessionId: string, cwd: string | undefined): Promise<void> {
   await forgetClearedTranscript(sessionId);
-  await showCurrentConversation(sessionId, cwd);
-  deps.forgetTitle(sessionId);
-  deps.publishActivity(sessionId);
+  await showConversationMovedTo(deps, sessionId, cwd);
 }
 
 // The scalar fields the handler reads straight off a hook body, checked once here so the flow
 // below reads as flow. Every one is a string on a well-formed payload and anything at all on a
 // malformed one, which is why none of them is taken on trust.
 function hookFields(body: Record<string, unknown>) {
+  const subagent = firedBySubagent(body.agent_id);
+  const named = typeof body.hook_event_name === "string" ? body.hook_event_name : "";
+  // A subagent's end ends no turn of the session's.
+  const event = subagent && endsTurn(named) ? SUBAGENT_STOP_EVENT : named;
+  const tasks = endsTurn(event) ? runningTasksOf(body.background_tasks) : undefined;
   return {
-    event: typeof body.hook_event_name === "string" ? body.hook_event_name : "",
+    event,
     toolName: typeof body.tool_name === "string" ? body.tool_name : undefined,
     message: typeof body.message === "string" ? body.message : "",
     // What a Stop says the turn ended with. Claude Code hands the reply to the very event that
@@ -315,7 +377,8 @@ function hookFields(body: Record<string, unknown>) {
     notificationType: typeof body.notification_type === "string" ? body.notification_type : undefined,
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
-    turn: { backgroundTasks: runningBackgroundTasks(body.background_tasks), subagent: firedBySubagent(body.agent_id) },
+    tasks,
+    turn: { backgroundTasks: countOf(tasks), subagent },
     agentId: subagentIdOf(body.agent_id),
   };
 }
@@ -361,6 +424,53 @@ interface HookSender {
   isOther: boolean;
 }
 
+/** A hook as it came, before what is read off it. */
+interface HookPost {
+  sender: HookSender;
+  raw: Record<string, unknown>;
+  body: Record<string, unknown>;
+}
+
+// The agent is gone. A hook of its does what it always does, less what would be shown: no mark, no push, no row, and no tool
+// call that starts, for it would read as running. Leave out anything else here, and what waits for it waits on (a build for
+// its step, the next start for the conversation to resume).
+async function handleLateHook(deps: HookDeps, sessionId: string, post: HookPost, fields: HookFields): Promise<void> {
+  if (fields.event === "SessionStart") await applyHeaderHooks(deps, sessionId, fields.event, post.body, resolveHookCwd(post.body.cwd, undefined));
+  await settleAfterEnd(deps, sessionId, post, fields);
+}
+
+async function settleAfterEnd(deps: HookDeps, sessionId: string, { sender, raw, body }: HookPost, fields: HookFields): Promise<void> {
+  const { event } = fields;
+  if (sender.agent === "antigravity" && !sender.isOther) bindAntigravityConversationFromHook(sessionId, raw);
+  settleRecordOfClosed(sessionId, fields);
+  if (event === "Stop") reportTurnDone(sessionId, hookTurnOf(sender.agent, raw));
+  const payload = toolPayload(body);
+  if (toolHookRecord(event, payload)?.phase === "end") {
+    await handleToolHook(deps, sessionId, event, payload, resolveHookCwd(body.cwd, undefined));
+  }
+  handleTurnEnd(deps, sessionId, false, fields);
+  console.log(`[hook] ${event} for ${sessionId} came after its end`);
+}
+
+// The idle nudge says that no turn runs, as an end does, but names none: the label stays.
+function settleRecordOfClosed(sessionId: string, { event, notificationType }: HookFields): void {
+  if (endsTurn(event)) endTurnOfClosed(sessionId, event);
+  else if (event === "Notification" && notificationType === "idle_prompt" && !activity.get(sessionId)?.working) endTurnOfClosed(sessionId);
+}
+
+const hookTurnOf = (agent: string, raw: Record<string, unknown>): HookTurn => ({
+  source: hookTurnEndSource(agent),
+  turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined,
+});
+
+/** The header hooks read the transcript, and the session may be closed meanwhile. What they kept for it then goes again. */
+function endedDuringHeaderHooks(sessionId: string): boolean {
+  if (!hasJustEnded(sessionId)) return false;
+  lastPrompts.delete(sessionId);
+  lastResponses.delete(sessionId);
+  return true;
+}
+
 // Everything a hook from a session with a well-formed id sets off, in the order the comments below
 // depend on.
 async function handleSessionHook(
@@ -373,6 +483,8 @@ async function handleSessionHook(
 ) {
   const { event, toolName } = fields;
   const entry = ptys.get(sessionId);
+  // Before the awaited work and the early return below: whatever a hook says, the session is not silent.
+  deps.noteReport?.(sessionId);
   // As it arrives, for the reason given below, and attached or not: a session a restart left in tmux posts
   // before anything attaches to it, and nothing else may be known of it yet.
   const { tool_use_id: toolUseId } = toolPayload(body);
@@ -391,9 +503,11 @@ async function handleSessionHook(
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
   if (entry) noteHookEvent(sessionId, fields);
   else noteUnattachedHook(sessionId);
-  const active = !!(entry && entry.active);
+  supersedeLeftovers(sessionId, fields, body);
+  const active = entry?.active === true;
   const cwd = resolveHookCwd(body.cwd, entry?.cwd);
   await applyHeaderHooks(deps, sessionId, event, body, cwd);
+  if (endedDuringHeaderHooks(sessionId)) return settleAfterEnd(deps, sessionId, { sender: { agent, isOther }, raw, body }, fields);
   // AFTER the header hooks, so a `/clear` empties the chain first and the id this very hook
   // carries — claude's new one — is the first of the new conversation rather than the last of
   // the ended one. Off every hook that speaks for the conversation, not just a prompt: the chain
@@ -406,6 +520,7 @@ async function handleSessionHook(
   // pty — so tracking an id with no pty (any well-formed uuid may be posted here) would never be
   // reclaimed. A session whose pty is gone simply reports no phase, as it does before its first tool.
   if (entry) deps.noteWorkPhase(sessionId, event, toolName);
+  if (entry) deps.countAgentHook?.(sessionId, fields);
   // Cursor's token counts, taken off the RAW payload rather than the translated body: they are
   // cursor's own fields and claude has no counterpart for the translation to carry them in. The
   // only agent recorded here, because it is the only one that states its usage nowhere a badge
@@ -425,8 +540,7 @@ async function handleSessionHook(
   // conversation is known, and the cell's badges are read from it. Published here as well, since a
   // Stop on a cell already idle moves no flag and so publishes nothing below.
   if (agent === "antigravity" && !isOther && bindAntigravityConversationFromHook(sessionId, raw)) deps.publishActivity(sessionId);
-  const turn: HookTurn = { source: hookTurnEndSource(agent), turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined };
-  handleActivityHook(deps, sessionId, turn, active, fields);
+  handleActivityHook(deps, sessionId, hookTurnOf(agent, raw), active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
   handleTurnEnd(deps, sessionId, entry !== undefined, fields);
   console.log(`[hook] ${event} for ${sessionId}`);
@@ -463,7 +577,8 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     console.warn(`[hook] ignoring ${event} — session id is not a canonical uuid`);
   }
   const sender = { agent, isOther: isOfOtherAntigravity(readHeader(req.headers[ANTIGRAVITY_PROCESS_HEADER])) };
-  if (sessionId) await handleSessionHook(deps, sessionId, sender, raw, body, fields);
+  if (sessionId && hasJustEnded(sessionId)) await handleLateHook(deps, sessionId, { sender, raw, body }, fields);
+  else if (sessionId) await handleSessionHook(deps, sessionId, sender, raw, body, fields);
   res.json({ ok: true });
 }
 

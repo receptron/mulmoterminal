@@ -59,6 +59,7 @@ import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot"
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
 import { exitCodeOf, frameEffect, parseServerFrame, sessionExitOf } from "./serverMessage";
 import { applyScrolledUpInApp, applySessionExit, endedHere, initialConnView, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
+import { applyConnStatus, freshSocketView } from "./freshSocketView";
 import { enterSubmits, submitSequence, submittableLine, DEFAULT_TERMINAL_SUBMIT_MODE, type TerminalSubmitMode } from "../../common/terminalSubmit";
 import { TERMINAL_FONT_SIZE_DEFAULT } from "../../common/terminalFontSize";
 import { TERMINAL_FONT_FAMILY_DEFAULT } from "../../common/terminalFontFamily";
@@ -250,8 +251,7 @@ function watchOnScreen(c: Conn): void {
 export const connView = reactive(new Map<string, ConnViewState>());
 
 function setStatus(c: Conn, s: ConnStatus) {
-  const v = connView.get(c.key);
-  if (v) v.status = s;
+  applyConnStatus(connView.get(c.key), s);
   if (s !== "connected") c.holdsSession = false;
 }
 
@@ -550,8 +550,7 @@ function connect(c: Conn) {
   // Drop the previous session's resolved cwd so the Run menu can't list/launch the
   // prior project's scripts before the new `session` message arrives.
   const v = connView.get(c.key);
-  // The copy-mode flag and the heat belonged to the old socket; the server re-sends both to the new one.
-  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, copyModeAtTop: false, scrolledUpInApp: false, heatLevel: 0, commandExited: false });
+  if (v) Object.assign(v, freshSocketView(c.target.cwd));
 
   // Resume the known id (server-learned, or the prop) so a reconnect re-attaches the
   // same session instead of spawning a fresh one each retry.
@@ -635,7 +634,7 @@ function handleMessage(c: Conn, event: MessageEvent) {
   } else if (msg.type === "credential") {
     c.knownCredential = credentialOf(msg);
     c.handlers.onCredential?.(c.knownCredential);
-  } else if (msg.type === "paneMode" || msg.type === "heat") {
+  } else if (msg.type === "paneMode" || msg.type === "heat" || msg.type === "agents" || msg.type === "quiet") {
     if (applyViewFrame(connView.get(c.key), msg)) c.wheel.forgetScrollDebt();
   } else {
     applyTerminalFrame(c, msg);

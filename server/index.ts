@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createPubSub } from "./infra/async/pubsub.js";
 import { hideErrorStacks } from "./infra/http/hide-error-stacks.js";
 import { allowedToolNames, autoAllowedToolNames, toolSummaries } from "./infra/tools/plugins-registry.js";
-import { getPlayfulEffects, getUserMcpServers, getTokenRotation, APP_CONFIG_FILE } from "./config/config-routes.js";
+import { getUserMcpServers, getTokenRotation, APP_CONFIG_FILE } from "./config/config-routes.js";
 import { rotateNearLimit, rotateOnLimit, type LimitRotationDeps, type LimitRotationOutcome } from "./session/credentials/limit-rotation.js";
 import { noteMovedFrom } from "./session/credentials/rotation-notice.js";
 import { sessionToken } from "./session/credentials/token-sessions.js";
@@ -49,12 +49,18 @@ import { groupsForDirectoryConfig } from "./infra/process/gui-mcp-registration.j
 import { syncCursorDirectoryMcp } from "./agents/cursor/cursor-mcp.js";
 import { ensureWorktreeEnv } from "./config/worktree/worktree-env.js";
 import { startPaneModeWatch } from "./session/pty/pane-mode-on-host.js";
+import { createActiveAgents } from "./session/activity/active-agents.js";
 import { createHeatWatch } from "./session/activity/heat-watch.js";
+import type { AgentsFrame } from "../common/activeAgents.js";
+import type { QuietFrame } from "../common/quietFrame.js";
+import { createQuietWatch } from "./session/activity/quiet-watch.js";
 import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { ptys, publishedRowsHydrated } from "./session/registry.js";
+import { activity, ptys, publishedRowsHydrated } from "./session/registry.js";
+import { runsUnopenedOnHost } from "./session/agents-at-work.js";
+import { readsAsRunning } from "./session/activity/activity-transition.js";
 import { waitsOnDialog } from "./session/overview/waitsOnDialog.js";
 import { agentScreenText } from "./session/permissionPane.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
@@ -208,10 +214,11 @@ const paneModeWatch = startPaneModeWatch({
   isShown: tmuxClientShows,
 });
 
-// playfulEffects: how hard each watched session is working, told to its browser.
+const watchedSessions = () => new Map([...ptys].flatMap(([id, entry]) => (entry.ws ? [[id, entry.ws] as const] : [])));
+
+// How much CPU each watched session uses, told to its browser.
 const heatWatch = createHeatWatch({
-  enabled: () => getPlayfulEffects() !== "off",
-  connectedSessions: () => new Map([...ptys].flatMap(([id, entry]) => (entry.ws ? [[id, entry.ws] as const] : []))),
+  connectedSessions: watchedSessions,
   listProcesses: () => listProcessRows(),
   listPanePids: tmuxPanePidsBySessionAsync,
   publish: (id, level, finale) => {
@@ -220,6 +227,28 @@ const heatWatch = createHeatWatch({
   },
 });
 heatWatch.start();
+
+// How many of each watched session's agents are active, told to its browser (#4387).
+const activeAgents = createActiveAgents({
+  connectedSessions: watchedSessions,
+  publish: (id, count) => {
+    const frame: AgentsFrame = { type: "agents", count };
+    sendFrame(ptys.get(id)?.ws, frame);
+  },
+});
+activeAgents.start();
+
+// Which sessions have reported nothing for a while, told to their browser (#4387).
+const quietWatch = createQuietWatch({
+  liveSessions: () => new Map([...ptys].map(([id, entry]) => [id, entry.ws ?? null] as const)),
+  runsUnopened: runsUnopenedOnHost,
+  isRunning: (id) => readsAsRunning(activity.get(id)),
+  publish: (id, quiet) => {
+    const frame: QuietFrame = { type: "quiet", quiet };
+    sendFrame(ptys.get(id)?.ws, frame);
+  },
+});
+quietWatch.start();
 
 // Per-connection plumbing (session/pty/pty-connection.ts). The reap decisions stay here —
 // they read activity state and schedule timers that outlive any one connection.
@@ -330,10 +359,11 @@ const spawnDeps: SpawnDeps = {
   setWorking: (id, working, event) => setWorking(id, working, event),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
   raiseDialog: (id) => raiseDialog(id),
-  setBackground: (id, count, event) => setBackground(id, count, event),
+  setBackground: (id, count, event, unawaited) => setBackground(id, count, event, unawaited),
   uiPort: String(process.env.CLIENT_PORT || PORT),
   publishSessionCreated: (sessionId) => pubsub?.publish(SESSIONS_CHANNEL, { id: sessionId, working: false, event: "created" }),
   publishActivity: (sessionId) => publishActivity(sessionId),
+  noteReport: quietWatch.note,
   publishPromptSubmitted: (sessionId) => pubsub?.publish(PROMPT_SUBMITTED_CHANNEL, { sessionId } satisfies PromptSubmittedEvent),
   assignToken: () => rateLimits.assignToken(),
   keptAssignment: (tokenId) => rateLimits.keptAssignment(tokenId),
@@ -474,6 +504,8 @@ const startSavedWork = mountAppRoutes(app, {
   raiseDialog,
   setBackground,
   noteDialogsMoved,
+  countAgentHook: activeAgents.note,
+  noteReport: quietWatch.note,
   publishActivity,
 });
 

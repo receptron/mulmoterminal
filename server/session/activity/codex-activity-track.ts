@@ -25,6 +25,8 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
    *  START, which is the closest thing its rollout reports to "the user typed something"
    *  (common/promptChannel.ts). */
   publishPromptSubmitted: (sessionId: string) => void;
+  /** The rollout grew: codex is at work, whatever the record says (quiet-watch.ts). */
+  noteReport?: ((sessionId: string, agoMs?: number) => void) | undefined;
   /** Which port this host's UI answers on, so a notification can open it. */
   uiPort: string;
   /** False once THIS pty is gone. Must identify the pty, not just its session id: a
@@ -60,6 +62,16 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
     return (await fs.stat(file)).size;
   } catch {
     return null; // not written yet, or removed under us
+  }
+};
+
+// Nothing tailed the rollout while the session had no terminal here, so what codex added then is told by the file's own time.
+const noteLastWrite = async (sessionId: string, file: string, deps: CodexActivityTrackDeps): Promise<void> => {
+  try {
+    const { mtimeMs } = await fs.stat(file);
+    if (deps.isAlive()) deps.noteReport?.(sessionId, Math.max(0, Date.now() - mtimeMs));
+  } catch {
+    // Not there: nothing was added.
   }
 };
 
@@ -133,6 +145,8 @@ export function trackCodexActivity(
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
+    onAppended: () => deps.noteReport?.(sessionId),
+    onSkipping: () => void noteLastWrite(sessionId, file, deps),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
     onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, { boundary, atMs }, deps),
     isAlive: deps.isAlive,

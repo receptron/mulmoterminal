@@ -30,7 +30,8 @@ export function noteFinishedTurn(sessionId: string, atMs: number, deps: Finished
   notePresumedIdle(sessionId);
   // What it asked is over with the turn, so it is no longer waiting for the user. An unread turn before that one still is.
   if (wasAsking) deps.setWaiting(sessionId, false, ENDED_WHILE_DOWN_EVENT);
-  if (backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, backgroundAgents, ENDED_WHILE_DOWN_EVENT);
+  const { background = 0, unawaited = 0 } = activity.get(sessionId) ?? {};
+  if (backgroundAgents > background) deps.setBackground(sessionId, backgroundAgents, ENDED_WHILE_DOWN_EVENT, unawaited);
   deps.setWorking(sessionId, false, ENDED_WHILE_DOWN_EVENT);
 }
 

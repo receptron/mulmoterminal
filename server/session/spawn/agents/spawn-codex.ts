@@ -38,6 +38,7 @@ const activityDepsFor = (sessionId: string, entry: PtyEntry, deps: SpawnDeps) =>
   setBackground: deps.setBackground,
   isActive: () => ptys.get(sessionId)?.active ?? false,
   publishPromptSubmitted: deps.publishPromptSubmitted,
+  noteReport: deps.noteReport,
   uiPort: deps.uiPort,
   isAlive: () => ptys.get(sessionId) === entry,
   hooksComeHere: () => tmuxStartedHere(sessionId),

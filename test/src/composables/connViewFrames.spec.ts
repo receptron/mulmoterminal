@@ -11,6 +11,8 @@ const view = (): ConnViewState => ({
   scrolledUpInApp: false,
   heatLevel: 0,
   heatFinales: 0,
+  activeAgents: 0,
+  isSilent: false,
   sessionEnded: false,
   commandExited: false,
 });
@@ -46,6 +48,31 @@ describe("applyViewFrame", () => {
     const v = view();
     applyViewFrame(v, { type: "heat", level: 3, finale: false });
     expect(v).toEqual({ ...view(), heatLevel: 3 });
+  });
+
+  it("sets the active agents from an agents frame and nothing else", () => {
+    const v = view();
+    applyViewFrame(v, { type: "agents", count: 30 });
+    expect(v).toEqual({ ...view(), activeAgents: 30 });
+    applyViewFrame(v, { type: "agents", count: 0 });
+    expect(v).toEqual(view());
+  });
+
+  it.each([[-1], [1.5], ["3"], [null], [undefined], [Number.NaN]])("ignores an agents frame counting %j", (count) => {
+    const v = view();
+    applyViewFrame(v, { type: "agents", count });
+    expect(v).toEqual(view());
+  });
+
+  it("sets the silence from a quiet frame and nothing else, and ignores one that says no boolean", () => {
+    const v = view();
+    applyViewFrame(v, { type: "quiet", quiet: true });
+    expect(v).toEqual({ ...view(), isSilent: true });
+    applyViewFrame(v, { type: "quiet", quiet: "no" });
+    applyViewFrame(v, { type: "quiet" });
+    expect(v.isSilent).toBe(true);
+    applyViewFrame(v, { type: "quiet", quiet: false });
+    expect(v).toEqual(view());
   });
 
   it("counts each finale", () => {

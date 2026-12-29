@@ -32,13 +32,23 @@ export function nextActivity(
   return next;
 }
 
-/** The record after a Stop reports `count` background tasks still running, or null when that is
- *  what it already says. */
-export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number): Activity | null {
+/** The record after a Stop reports `count` background tasks still running, or once `unawaited` of them are nothing to wait for and
+ *  `count` is the rest. Only a Stop leaves the end of the turn to be told: a failed one's error is on screen, and one
+ *  that ended while no server listened may be hours old. Null when that is what it already says. */
+export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number, unawaited = 0): Activity | null {
   const current = prev ?? {};
-  if ((current.background ?? 0) === count) return null;
-  return { ...current, background: count, event: event ?? current.event ?? null, at: now };
+  const resultPending = count > 0 && event === "Stop";
+  if ((current.background ?? 0) === count && (current.unawaited ?? 0) === unawaited && (current.resultPending ?? false) === resultPending) return null;
+  return { ...current, background: count, unawaited, resultPending, event: event ?? current.event ?? null, at: now };
 }
+
+/** Whether tasks of the session's last turn run on, waited for or not: ending the session would end them. */
+export const hasTasksRunning = (activity: Pick<Activity, "background" | "unawaited"> | undefined): boolean =>
+  (activity?.background ?? 0) + (activity?.unawaited ?? 0) > 0;
+
+/** Whether the session reads as running, as the browser's activityStatus decides it. */
+export const readsAsRunning = (activity: Pick<Activity, "working" | "waiting" | "background"> | undefined): boolean =>
+  activity?.waiting !== true && (activity?.working === true || (activity?.background ?? 0) > 0);
 
 /** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */
 export function blockedOnDialog(activity: Activity | undefined): boolean {

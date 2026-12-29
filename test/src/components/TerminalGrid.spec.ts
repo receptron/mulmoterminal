@@ -4,14 +4,18 @@ import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { h, nextTick, type VNode } from "vue";
 import TerminalGrid, { type CockpitRow } from "../../../src/components/TerminalGrid.vue";
 import { rosterRow } from "./rosterRow";
+import { rosterRow as buildRosterRow, type RosterLookups } from "../../../src/components/rosterRow";
 import type { Cell } from "../../../src/components/gridTabs.js";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import { setCockpitLines } from "../../../src/composables/cockpitLines";
 import { setCockpitCompact } from "../../../src/composables/cockpitCompact";
+import { setCockpitIdleOneLine } from "../../../src/composables/cockpitIdleOneLine";
 import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { connView } from "../../../src/composables/useTerminalConnections";
+import { initialConnView } from "../../../src/composables/connViewFrames";
 import { oneFile } from "./filesPaneFixture";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
+import { ENMA_FACE, ENMA_SESSION, PLAIN_SESSION } from "./enmaSessions";
 
 // Stub the cells so the page renderer can be tested without Terminal/xterm/pub-sub.
 // The host drives the pane through reload()/confirmDiscard(); spies here are what let the
@@ -316,6 +320,8 @@ describe("TerminalGrid (page renderer)", () => {
         scrolledUpInApp: false,
         heatLevel: 0,
         heatFinales: 0,
+        activeAgents: 0,
+        isSilent: false,
         sessionEnded: false,
         commandExited: false,
       });
@@ -379,6 +385,113 @@ describe("TerminalGrid (page renderer)", () => {
     });
   });
 
+  // #4387: what the cell's own connection reports becomes the row's burner.
+  describe("row burner", () => {
+    afterEach(() => connView.clear());
+    it("draws a working row's burner from its slot, and leaves the other rows their dot", async () => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
+      connView.set("cell-test-cell-1", { ...initialConnView(null), status: "connected", activeAgents: 30, heatLevel: 4 });
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1")], 0, [rosterRow(0, { status: "working" }), rosterRow(1, { status: "blocked" })]);
+      await nextTick();
+      const rows = w.findAll('[data-testid="cockpit-row"]');
+      expect(rows[0].get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+      expect(rows[0].get('[data-testid="cockpit-agents"]').text()).toBe("30");
+      expect(rows[1].find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+      expect(rows[1].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
+      w.unmount();
+    });
+
+    it.each([null, "shell"] as const)("draws Enma by the session of each row, open and folded, on a row that runs %s", async (program) => {
+      const hot = { ...initialConnView(null), status: "connected" as const, heatLevel: 4 as const };
+      connView.set("cell-test-cell-0", { ...hot });
+      connView.set("cell-test-cell-1", { ...hot });
+      const agent = program ?? "claude";
+      const rows = [rosterRow(0, { status: "working", agent }), rosterRow(1, { status: "working", agent })];
+      const faces = async () => {
+        const w = mountCockpit([cell(0, ENMA_SESSION), cell(1, PLAIN_SESSION)], 0, rows);
+        await nextTick();
+        const shown = w.findAll('[data-testid="cockpit"] [data-testid="cockpit-burner"]').map((burner) => burner.find(ENMA_FACE).exists());
+        w.unmount();
+        return shown;
+      };
+      expect(await faces()).toEqual([true, false]);
+      localStorage.setItem("roster_collapsed", "1");
+      const folded = await faces();
+      localStorage.removeItem("roster_collapsed");
+      expect(folded).toEqual([true, false]);
+    });
+
+    it("marks a running agent's row that has gone quiet, not an open program's or a waiting one", async () => {
+      [0, 1, 2].forEach((uid) => connView.set(`cell-test-cell-${uid}`, { ...initialConnView(null), status: "connected", isSilent: true }));
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1"), cell(2, "s2")], 0, [
+        rosterRow(0, { status: "working" }),
+        rosterRow(1, { status: "working", agent: "shell" }),
+        rosterRow(2, { status: "blocked" }),
+      ]);
+      await nextTick();
+      expect(w.findAll('[data-testid="cockpit-row"]').map((row) => row.find('[data-testid="quiet-mark"]').exists())).toEqual([true, false, false]);
+      w.unmount();
+    });
+
+    it("says it in the folded roster's words, where there is no room for the mark", async () => {
+      localStorage.setItem("roster_collapsed", "1");
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", isSilent: true });
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", title: "first" })]);
+      await nextTick();
+      const item = w.get('[data-testid="cockpit-rail-item"]');
+      expect(item.attributes("data-tip")).toMatch(/^Cooking.*\nNothing reported for 10 minutes.*\nfirst$/);
+      expect(item.attributes("aria-label")).toContain("Nothing reported for 10 minutes");
+      localStorage.removeItem("roster_collapsed");
+      w.unmount();
+    });
+
+    // The server knows no status for a program, so its row reads as idle however long it has been open.
+    it.each([
+      ["idle", 0, false],
+      ["idle", 4, true],
+      ["working", 0, false],
+      ["working", 4, true],
+      ["blocked", 4, false],
+      ["done", 4, false],
+    ] as const)("on a program's row that is %s at heat %i, shows the flame: %s", async (status, heatLevel, lit) => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30, heatLevel });
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status, agent: "shell" })]);
+      await nextTick();
+      expect(w.find('[data-testid="cockpit-burner"]').exists()).toBe(lit);
+      expect(w.find('[data-testid="cockpit-dot"]').exists()).toBe(!lit);
+      w.unmount();
+    });
+
+    it("holds the flame of a set-aside row still, in the roster and folded", async () => {
+      const mountHot = async (parked: boolean) => {
+        connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
+        const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", parked })]);
+        await nextTick();
+        const sways = w.get('[data-testid="cockpit-burner"]').html().includes("animate-burner-flame");
+        w.unmount();
+        return sways;
+      };
+      const both = async () => [await mountHot(false), await mountHot(true)];
+      expect(await both()).toEqual([true, false]);
+      localStorage.setItem("roster_collapsed", "1");
+      expect(await both()).toEqual([true, false]);
+      localStorage.removeItem("roster_collapsed");
+    });
+
+    it("follows the row's background work and its slot's CPU", async () => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected" });
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", inBackground: true })]);
+      await nextTick();
+      const level = () => w.get('[data-testid="cockpit-burner"]').attributes("data-level");
+      expect(level()).toBe("simmer");
+      const view = connView.get("cell-test-cell-0");
+      if (view) view.heatLevel = 3;
+      await nextTick();
+      expect(level()).toBe("burn");
+      w.unmount();
+    });
+  });
+
   // #3271: the roster folds to a rail of status dots, from any row's menu, and back from the rail's.
   describe("collapsed roster", () => {
     const cells = [cell(0, "s0"), cell(1, "s1")];
@@ -412,6 +525,29 @@ describe("TerminalGrid (page renderer)", () => {
       expect(w.emitted("toggle-expand")?.[0]).toEqual([1]);
       await items[0].trigger("click"); // already enlarged
       expect(w.emitted("toggle-expand")).toHaveLength(1);
+      w.unmount();
+    });
+
+    it("draws a working session's burner on its dot's place, and says it in the item's words", async () => {
+      localStorage.setItem("roster_collapsed", "1");
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
+      const w = mountCockpit(cells, 0, [
+        rosterRow(0, { status: "working", title: "first\nof many lines" }),
+        rosterRow(1, { status: "blocked", title: "second" }),
+      ]);
+      await nextTick();
+      const [working, blocked] = railItems(w);
+      expect(working.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+      expect(working.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(false);
+      // The item says it all: the flame inside it is neither numbered nor named a second time.
+      expect(working.find('[data-testid="cockpit-agents"]').exists()).toBe(false);
+      expect(working.get('[data-testid="cockpit-burner"]').attributes("aria-hidden")).toBe("true");
+      expect(working.get('[data-testid="cockpit-burner"]').attributes()).not.toHaveProperty("data-tip");
+      expect(working.attributes("data-tip")).toMatch(/^Burning.*30 agents.*\nfirst\nof many lines$/);
+      expect(working.attributes("aria-label")).toMatch(/Burning.*30 agents/);
+      expect(blocked.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+      expect(blocked.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(true);
+      connView.clear();
       w.unmount();
     });
 
@@ -989,6 +1125,72 @@ describe("grid cockpit (list view)", () => {
     await nextTick();
     expect(w.find('[data-testid="cockpit-title"]').exists()).toBe(false);
     expect(w.findAll('[data-testid="cockpit-line"]')).toHaveLength(3);
+  });
+
+  describe("idle rows on one line (#4387)", () => {
+    afterEach(() => {
+      setCockpitIdleOneLine(false);
+      setCockpitCompact(false);
+    });
+    const NOTHING_KNOWN: RosterLookups = {
+      meta: () => undefined,
+      chrome: () => undefined,
+      phase: () => undefined,
+      project: () => undefined,
+      status: () => undefined,
+      inBackground: () => undefined,
+    };
+    const texts = { memo: "mine", summary: "s", prompt: "p", response: "r", name: "mine", title: "mine", cwd: "/repo/shop" };
+    const rowsFor = async (statuses: CockpitRow["status"][]) => {
+      const uids = statuses.map((_, i) => i);
+      const w = mountCockpit(
+        uids.map((i) => cell(i, `s${i}`)),
+        0,
+        uids.map((i) => rosterRow(i, { ...texts, status: statuses[i] })),
+      );
+      await nextTick();
+      return w.findAll('[data-testid="cockpit-row"]');
+    };
+    const isOneLine = (row: Pick<DOMWrapper<Element>, "find">) =>
+      !["cockpit-line", "cockpit-memo", "cockpit-title"].some((id) => row.find(`[data-testid="${id}"]`).exists());
+
+    it.each([false, true])("cuts the idle rows alone, the enlarged one included (compact rows: %s)", async (compact) => {
+      setCockpitIdleOneLine(true);
+      setCockpitCompact(compact);
+      const rows = await rowsFor(["idle", "idle", "working", "blocked", "done"]);
+      expect(rows.map(isOneLine)).toEqual([true, true, false, false, false]);
+      const contents = (row: (typeof rows)[number]) => ["cockpit-title", "cockpit-line"].map((id) => row.findAll(`[data-testid="${id}"]`).length);
+      expect(rows.slice(2).map(contents)).toEqual(Array(3).fill(compact ? [1, 0] : [0, 3]));
+      expect(rows.map((row) => row.find('[data-testid="cockpit-name"]').exists())).toEqual([true, true, false, false, false]);
+      expect(rows[1].get('[data-testid="cockpit-name"]').text()).toBe("mine");
+      expect(rows[2].get('[data-testid="cockpit-dir"]').text()).toContain("shop");
+      // On the row itself, which is what the keyboard focuses.
+      expect(rows.map((row) => row.attributes("data-tip"))).toEqual(["/repo/shop\nmine", "/repo/shop\nmine", undefined, undefined, undefined]);
+      expect(rows[1].get('[data-testid="cockpit-badge"]').text()).toBe("idle");
+      expect(rows[1].get('[data-testid="cockpit-badge"]').classes()).toEqual(["sr-only"]);
+    });
+
+    it("leaves idle rows alone while off, and gives a row its lines back when its session starts", async () => {
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { ...texts, status: "idle" })]);
+      await nextTick();
+      const row = () => w.get('[data-testid="cockpit-row"]');
+      expect(isOneLine(row())).toBe(false);
+      setCockpitIdleOneLine(true);
+      await nextTick();
+      expect(isOneLine(row())).toBe(true);
+      await w.setProps({ listRows: [rosterRow(0, { ...texts, status: "working" })] });
+      expect(isOneLine(row())).toBe(false);
+    });
+
+    it("shows the directory when the session has no name yet", async () => {
+      setCockpitIdleOneLine(true);
+      const w = mountCockpit([cell(0, "s0")], 0, [buildRosterRow(cell(0, "s0", "/repo/shop"), NOTHING_KNOWN)]);
+      await nextTick();
+      expect(isOneLine(w.get('[data-testid="cockpit-row"]'))).toBe(true);
+      expect(w.find('[data-testid="cockpit-name"]').exists()).toBe(false);
+      expect(w.get('[data-testid="cockpit-dir"]').text()).toContain("shop");
+      expect(w.get('[data-testid="cockpit-badge"]').classes()).not.toContain("sr-only");
+    });
   });
 
   // Truncation must never be the only way the text exists — the full line is one hover away.

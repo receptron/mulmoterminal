@@ -1849,6 +1849,41 @@ your memo, else the session's title, else your last prompt — the same name the
 shows. The line counts above have nothing to clamp and their steppers are greyed out; they come back
 when you turn it off. Anything that is not a boolean is the default, off.
 
+### Idle rows on one line {#cockpit-idle-one-line}
+
+With many sessions open, idle rows take as much room as busy ones. Turn on **Shrink idle rows to one
+line** in **Settings → Waiting rows**, or set `cockpitIdleOneLine`:
+
+```json
+{ "cockpitIdleOneLine": true }
+```
+
+A row marked **idle** is then its header bar alone, with the session's name where the directory was.
+The bar keeps the directory's colour and icon, and pointing at the row,
+or moving to it with the keyboard, shows the path and more of the name.
+A row that is working, waiting on you or done keeps its lines, and an idle row gets them back as soon
+as its session starts working. It works with or without **Compact rows**, and the default is off.
+
+### One burner per project {#cockpit-stove}
+
+While sessions of two or more projects are open, the roster has a **stove** above its rows: one burner per
+project. It stays in place while the rows scroll.
+
+- The flame is that of the project's **hottest** session. When none is working, a dot shows the project's status.
+- An **amber outline** means a session of the project is waiting for you.
+- **Click a burner** to enlarge the session waiting for you, else the one with the strongest flame. Click again for
+  the next one when several are equal.
+
+A project is a repository on a git host: its clones and worktrees share one burner. A repository with no such
+remote is a project per clone, with its worktrees. A directory outside git is its own project, and so is a
+directory on a remote machine. The folded roster has no stove.
+
+To hide it, turn off **Show one burner per project above the rows** in **Settings → Waiting rows**, or set:
+
+```json
+{ "cockpitStove": false }
+```
+
 ## A favourite you open all day (`toolbarPins`) {#toolbar-pins}
 
 Pinning a collection or a feed (the star in **Collections**) puts it in the row at the top of the
@@ -2436,6 +2471,8 @@ What you write here appears in an empty cell's launcher under **OR RUN A SCRIPT*
 | `remoteServer` | **Experimental.** Say the server runs on another machine than your browser (an SSH tunnel — see [Run the server on another machine](remote.html)). Then the actions that act on the server's screen are withheld: the path menu's *Insert a file path* and *Reveal in the file manager* and the launch form's folder button are hidden; a header button, a key or the Files pane asking for the file dialog, the file manager or the OS app says why instead; and a dropped file is always uploaded, never inserted as your machine's path. The launcher opens no browser on the server, and Google sign-in points to `npx mulmoterminal google login` on the server. **Off unless set to `true`**; the box is under Settings → **Sessions and background tasks**. |
 | `cockpitLines` | How many lines each cockpit-roster row shows before clamping (default `2 / 2 / 3` → [Cockpit roster line counts](#cockpit-lines)) |
 | `cockpitCompact` | `true` cuts each cockpit-roster row to its header and the session name (default `false` → [Compact rows](#cockpit-compact)) |
+| `cockpitIdleOneLine` | `true` cuts an idle cockpit-roster row to one line, the session name (default `false` → [Idle rows on one line](#cockpit-idle-one-line)) |
+| `cockpitStove` | `false` takes away the stove, one burner per project above the cockpit roster (default `true` → [One burner per project](#cockpit-stove)) |
 | `fontFamily` | The font every terminal renders in — a CSS font-family stack (→ [Terminal font](#font-family)) |
 
 ### Keys this version doesn't know are kept {#unknown-keys}

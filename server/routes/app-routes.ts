@@ -21,6 +21,7 @@ import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/pr
 import { announceCellClose } from "../session/cell-close-announce.js";
 import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
 import { rememberSessionClosed } from "../session/closed-sessions.js";
+import { endOrphan } from "../session/end-orphan.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -75,6 +76,7 @@ import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
 import { holdOnHost } from "../session/overview/waitsOnDialog.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
+import type { AgentHook } from "../session/activity/active-agents.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -176,7 +178,7 @@ import type { createCopilotSpawner } from "../session/spawn/agents/spawn-copilot
 import type { createCursorSpawner } from "../session/spawn/agents/spawn-cursor.js";
 import type { createTranslationWorker } from "../session/scheduled/translation-worker.js";
 import type { createTitleManager } from "../session/list/session-title.js";
-import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
+import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
 import { mountAskAnswerRoutes, mountAskUserTool } from "./ask-user-routes.js";
 import { askUserDeps } from "./ask-user-on-host.js";
@@ -209,6 +211,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
   onTurnEnded?: (sessionId: string) => void;
   /** The dialogs on record moved on from `previous` (see HookDeps). */
   noteDialogsMoved: (sessionId: string, previous: readonly OpenDialog[]) => void;
+  countAgentHook: (sessionId: string, hook: AgentHook) => void;
+  noteReport: (sessionId: string) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -369,7 +373,8 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     areReviewsSettling: reviews.isSettling,
   });
   const startReleases = releasesOnHost({ ...deps, issues: work.queue.items, closeIfAlone: (id) => kept.closeIfAlone(id, () => closeForGood(id)) });
-  onSessionOpenedAnew(reviews.openedAnew);
+  // The program is new, so the silence of the one before it is not its own.
+  onSessionOpenedAnew((id) => [deps.noteReport, reviews.openedAnew].forEach((tell) => tell(id)));
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
     reviews
@@ -633,6 +638,9 @@ function mountOfficeRoutes(app: Express, deps: AppRouteDeps): void {
   mountOfficeDocumentRoutes(app, { documents: officeDocuments, isAllowedOrigin: deps.isAllowedOrigin, ...panes });
 }
 
+/** What follows a session's dialogs, its agents and its silence from its hooks. */
+const sessionWatchHooks = ({ noteDialogsMoved, countAgentHook, noteReport }: AppRouteDeps) => ({ noteDialogsMoved, countAgentHook, noteReport });
+
 /** What MulmoOffice's documents hear from a session's hooks, beside whoever else asked to hear. */
 function officeHooks(alsoOnTurnEnded: AppRouteDeps["onTurnEnded"]) {
   return {
@@ -694,7 +702,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     setWaiting: deps.setWaiting,
     raiseDialog: deps.raiseDialog,
     setBackground: deps.setBackground,
-    noteDialogsMoved: deps.noteDialogsMoved,
+    ...sessionWatchHooks(deps),
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,
@@ -831,7 +839,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     isValidSessionId: (id) => SESSION_ID_RE.test(id),
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
-    killTmux: tmuxKillSession,
+    killTmux: endOrphan,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     rememberClosed: rememberSessionClosed,
@@ -870,13 +878,11 @@ function mountSwitchToken(app: Express, deps: AppRouteDeps): void {
     pin: pinSwitchedToken,
     clearPin: clearSwitchedToken,
     noteMovedFrom,
-    dropMovedFrom: (sessionId) => {
-      takeMovedFrom(sessionId);
-    },
+    dropMovedFrom: takeMovedFrom,
     labelOf: (tokenId) => rotationLoginLabel(getTokenRotation(), tokenId),
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
-    killTmux: tmuxKillSession,
+    killTmux: endOrphan,
   });
 }
 

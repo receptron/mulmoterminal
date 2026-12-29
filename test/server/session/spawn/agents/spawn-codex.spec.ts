@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   tracked: [] as { sessionId: string; file: string; mode: unknown }[],
   remembered: [] as { sessionId: string; conversationId: string; cwd: string }[],
   hooksComeHere: [] as (() => boolean)[],
+  noteReport: [] as (((sessionId: string) => void) | undefined)[],
   startedHere: vi.fn<(id: string) => boolean>(),
   watcherRuns: 0,
   watcherCancelled: null as (() => boolean) | null,
@@ -101,10 +102,13 @@ vi.mock("../../../../../server/agents/codex/codex-sessions.js", async (importOri
 }));
 
 vi.mock("../../../../../server/session/activity/codex-activity-track.js", () => ({
-  trackCodexActivity: vi.fn((sessionId: string, file: string, mode: unknown, deps: { hooksComeHere: () => boolean }) => {
-    mocks.hooksComeHere.push(deps.hooksComeHere);
-    mocks.tracked.push({ sessionId, file, mode });
-  }),
+  trackCodexActivity: vi.fn(
+    (sessionId: string, file: string, mode: unknown, deps: { hooksComeHere: () => boolean; noteReport?: (sessionId: string) => void }) => {
+      mocks.noteReport.push(deps.noteReport);
+      mocks.hooksComeHere.push(deps.hooksComeHere);
+      mocks.tracked.push({ sessionId, file, mode });
+    },
+  ),
 }));
 
 vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) => ({
@@ -138,6 +142,7 @@ describe("createCodexSpawner", () => {
     reap: vi.fn(),
     setWorking: vi.fn(),
     setWaiting: vi.fn(),
+    noteReport: vi.fn(),
   } as unknown as SpawnDeps;
   const spawn = () => createCodexSpawner(dummyDeps).spawnCodexPty;
 
@@ -244,6 +249,13 @@ describe("createCodexSpawner", () => {
     spawn()(SID, null, null, "/w", false);
     expect(mocks.hooksComeHere.at(-1)?.()).toBe(here);
     expect(mocks.startedHere).toHaveBeenLastCalledWith(SID);
+  });
+
+  it("hands the tail what a growing rollout is reported to", () => {
+    mocks.reattached = true;
+    mocks.rollouts.set(SID, { sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w", startedAt: 1 });
+    spawn()(SID, null, null, "/w", false);
+    expect(mocks.noteReport.at(-1)).toBe(dummyDeps.noteReport);
   });
 
   it("re-arms activity from the hydrated mapping on a tmux reattach, without a resume argv", () => {

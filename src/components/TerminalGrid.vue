@@ -12,13 +12,21 @@ import * as conn from "../composables/useTerminalConnections";
 import { trackStyle, layoutForCount } from "./gridLayout";
 import { cockpitLines } from "../composables/cockpitLines";
 import { cockpitCompact } from "../composables/cockpitCompact";
+import { cockpitIdleOneLine } from "../composables/cockpitIdleOneLine";
 import { dragSplitter } from "../composables/dragSplitter";
 import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cellFlip";
 import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
-import { STATUS_DOT_CLASS } from "./statusDot";
+import { burnerLabel, burnerOf, burnerOfProgram, effortOfView, type Burner } from "./burner";
+import RosterRailMark from "./RosterRailMark.vue";
+import RosterStove from "./RosterStove.vue";
+import { showsStove, stoveOf, type StoveProject } from "./stove";
+import type { ProjectRepo } from "../../common/dirProject";
+import { cockpitStove } from "../composables/cockpitStove";
+import { hasGoneQuiet } from "./quietSession";
+import { QUIET_AFTER_MINUTES } from "../../common/quietFrame";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -129,9 +137,11 @@ export interface CockpitRow {
   prompt: string | null; // current user prompt
   response: string | null; // tail of the agent's latest reply
   fallback: string | null; // label when there's no prompt/summary yet (launcher/command name)
+  name: string | null; // the session's name, or null when it has none yet
   title: string; // the one line a compact row keeps (#3270): the session's name, in the cell header's tiers
   phase: PrPhase; // the branch's PR workflow phase (`none` until a PR exists)
   workPhase: WorkPhase | null; // planning vs editing while working; null when unknown / not working
+  project: ProjectRepo | null; // what the stove groups the row by (#4387); null while unknown
   collection: SessionCollection | null; // the collection this chat was started from (#2020), or null
   headerColor: string | null; // the directory's configured header background, tinting the row
   headerTextColor: string | null; // and its text colour, so the row stays legible on that tint
@@ -1838,7 +1848,11 @@ watch(
   (uid) => {
     if (uid === null) return;
     void nextTick(() => {
-      const row = rosterRoot.value?.querySelector(`[data-uid="${uid}"]`);
+      const aside = rosterRoot.value;
+      const row = aside?.querySelector(`[data-uid="${uid}"]`);
+      // The stove covers the top of the list, and `nearest` would count a row under it as in view.
+      const stoveHeight = aside?.querySelector<HTMLElement>('[data-testid="roster-stove"]')?.offsetHeight ?? 0;
+      aside?.style.setProperty("scroll-padding-top", `${stoveHeight}px`);
       // `nearest` so a row already in view is left alone — re-centring on every step would
       // make the list jump under a user who can already see what they picked.
       row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -1893,10 +1907,42 @@ const markAttention = (uid: number, waiting: boolean) => {
   const key = slotOf(uid);
   if (key !== null) conn.sendAttention(key, waiting);
 };
-const slotConnected = (uid: number) => {
+const slotView = (uid: number) => {
   const key = slotOf(uid);
-  return key !== null && conn.connView.get(key)?.status === "connected";
+  return key === null ? undefined : conn.connView.get(key);
 };
+const slotConnected = (uid: number) => slotView(uid)?.status === "connected";
+// The enlarged row too: its terminal is beside the list, and a row that grew when clicked would move the others.
+const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.status === "idle";
+// On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
+// because a name can be a whole prompt, and the tip clips what runs past its height.
+const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
+const sessionOf = (uid: number): string | null => cellOf(uid)?.session ?? null;
+const rowQuiet = (row: CockpitRow): boolean =>
+  hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
+// An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
+const programRowBurner = (row: CockpitRow): Burner | null =>
+  row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid), sessionOf(row.uid));
+const rowBurner = (row: CockpitRow): Burner | null =>
+  row.agent === "shell"
+    ? programRowBurner(row)
+    : burnerOf({ sessionId: sessionOf(row.uid), status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+const stove = computed<StoveProject[]>(() => {
+  if (!cockpitStove.value || rosterCollapsed.value) return [];
+  const projects = stoveOf(
+    props.listRows.map((row) => ({ ...row, burner: rowBurner(row) })),
+    props.expandedUid,
+  );
+  return showsStove(projects) ? projects : [];
+});
+// Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
+const railStatus = (row: CockpitRow): string => {
+  const burner = rowBurner(row);
+  const said = burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  return rowQuiet(row) ? [said, t("status.quiet", { minutes: QUIET_AFTER_MINUTES })].join("\n") : said;
+};
+// The burner's words first: a title can be a whole prompt, and the tip clips what runs past its height.
+const railTip = (row: CockpitRow): string => (rowBurner(row) ? [railStatus(row), row.title].filter(Boolean).join("\n") : row.title);
 
 const endRosterDrag = () => {
   dragUid.value = null;
@@ -2052,6 +2098,7 @@ function onRosterDragLeave(event: DragEvent) {
       @drop="onRosterDrop"
       @dragleave="onRosterDragLeave"
     >
+      <RosterStove v-if="stove.length > 0" :projects="stove" @enlarge="enlargeFromRow" />
       <!-- No `tag`, so this renders a fragment and the rows stay direct children of the aside's
            flex column. Its only job is `move-class`: Vue FLIPs a re-ordered list for us, which is
            what makes a drag look like the rows sliding past each other instead of teleporting.
@@ -2084,14 +2131,14 @@ function onRosterDragLeave(event: DragEvent) {
           data-testid="cockpit-rail-item"
           class="flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
-          :data-tip="row.title"
-          :aria-label="t('rowMenu.railItem', { title: row.title, status: t(rosterStatusKey(row.status, row.inBackground)) })"
+          :data-tip="railTip(row)"
+          :aria-label="t('rowMenu.railItem', { title: row.title, status: railStatus(row) })"
           @click="enlargeFromRow($event, row.uid)"
           @keydown.enter.self.prevent="enlargeFromRow($event, row.uid)"
           @keydown.space.self.prevent="enlargeFromRow($event, row.uid)"
           @contextmenu.prevent="rowMenuAt = { uid: row.uid, point: { top: $event.clientY, left: $event.clientX } }"
         >
-          <span class="h-2.5 w-2.5 rounded-full" :class="STATUS_DOT_CLASS[row.status]" aria-hidden="true" />
+          <RosterRailMark :status="row.status" :burner="rowBurner(row)" :still="row.parked" />
           <CockpitRowMenu
             hide-trigger
             :can-up="canMoveCell(cells, row.uid, -1)"
@@ -2118,6 +2165,7 @@ function onRosterDragLeave(event: DragEvent) {
           role="button"
           :tabindex="0"
           data-testid="cockpit-row"
+          :data-tip="oneLineTip(row)"
           class="flex shrink-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-lg border px-2.5 py-2 text-left text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4a9eff]"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
           @click="enlargeFromRow($event, row.uid)"
@@ -2132,10 +2180,14 @@ function onRosterDragLeave(event: DragEvent) {
              otherwise: auto and priority recompute the order themselves. -->
           <CockpitHeader
             class="-mx-2.5 -mt-2"
-            :class="reorderable ? 'cursor-grab active:cursor-grabbing' : ''"
+            :class="[isOneLine(row) ? '-mb-2' : '', reorderable ? 'cursor-grab active:cursor-grabbing' : '']"
+            :name="isOneLine(row) ? row.name : null"
             :draggable="reorderable ? 'true' : undefined"
             :status="row.status"
             :in-background="row.inBackground"
+            :burner="rowBurner(row)"
+            :still="row.parked"
+            :quiet="rowQuiet(row)"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"
@@ -2168,7 +2220,8 @@ function onRosterDragLeave(event: DragEvent) {
               @dismissed="rowMenuAt = null"
             />
           </CockpitHeader>
-          <span v-if="cockpitCompact" data-testid="cockpit-title" class="truncate text-[12px] leading-[1.35]" :data-tip="row.title">{{ row.title }}</span>
+          <template v-if="isOneLine(row)" />
+          <span v-else-if="cockpitCompact" data-testid="cockpit-title" class="truncate text-[12px] leading-[1.35]" :data-tip="row.title">{{ row.title }}</span>
           <template v-else>
             <!-- The user's own note, above every line below it: those are what the AGENT said, and the
              memo is the user saying what the cell is FOR (#1084) — the same precedence the cell

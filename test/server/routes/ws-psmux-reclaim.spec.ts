@@ -10,7 +10,15 @@ import type { WebSocket } from "ws";
 import type { PsmuxReclaimCell } from "../../../server/infra/process/psmuxReclaim.js";
 
 const order: string[] = [];
-const state = { psmux: true, foreign: null as string | null, wouldEnd: true, leaving: false, closeDuringGuard: false, probe: null as unknown };
+const state = {
+  psmux: true,
+  foreign: null as string | null,
+  wouldEnd: true,
+  leaving: false,
+  closeDuringGuard: false,
+  duringEnd: () => {},
+  probe: null as unknown,
+};
 const ptys = new Map<string, unknown>();
 
 vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
@@ -30,6 +38,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
     if (!(await cell.authorized())) return "refused";
     if (!cell.connected()) return "abandoned";
     order.push("end");
+    state.duringEnd();
     return "ended";
   },
 }));
@@ -44,6 +53,7 @@ vi.mock("../../../server/session/reaping/survivor-agent-guard.js", async (import
 }));
 
 const { onePerPsmuxSession, reclaimBeforeResolving } = await import("../../../server/routes/ws-psmux-reclaim.js");
+const { forgetJustEnded, hasJustEnded } = await import("../../../server/session/just-ended.js");
 const { tmuxHasSessionAsync } = await import("../../../server/infra/process/tmux.js");
 const { acceptTerminalConnection } = await import("../../../server/routes/ws-accept.js");
 
@@ -58,7 +68,8 @@ beforeEach(() => {
   order.splice(0);
   ptys.clear();
   socket = fakeSocket();
-  Object.assign(state, { psmux: true, foreign: null, wouldEnd: true, leaving: false, closeDuringGuard: false, probe: null });
+  Object.assign(state, { psmux: true, foreign: null, wouldEnd: true, leaving: false, closeDuringGuard: false, duringEnd: () => {}, probe: null });
+  forgetJustEnded(SESSION);
   early.discard.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -82,6 +93,27 @@ describe("reclaimBeforeResolving", () => {
     expect(await reclaim()).toBe(true);
     expect(order).not.toContain("end");
     expect(early.discard).not.toHaveBeenCalled();
+  });
+
+  // Its hooks may still be on their way (#4396), and nothing opens here to take the note back.
+  it("knows the session for ended when the cell leaves while its server is ended", async () => {
+    state.duringEnd = () => {
+      socket.readyState = 3;
+    };
+    expect(await reclaim()).toBe(false);
+    expect(hasJustEnded(SESSION)).toBe(true);
+  });
+
+  it("does not take a session for ended whose server was left alone, or that was opened meanwhile", async () => {
+    state.wouldEnd = false;
+    await reclaim();
+    expect(hasJustEnded(SESSION)).toBe(false);
+    state.wouldEnd = true;
+    state.duringEnd = () => {
+      ptys.set(SESSION, {});
+    };
+    await reclaim();
+    expect(hasJustEnded(SESSION)).toBe(false);
   });
 
   it("ends nothing for a cell that leaves while the guard runs, and stops the connection", async () => {
