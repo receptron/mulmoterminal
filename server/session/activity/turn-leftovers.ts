@@ -18,7 +18,7 @@ export interface TurnLeftovers {
   /** Tells the phone that the turn is finished. */
   push: () => void;
   /** The look under way, which one asked for meanwhile shares: each lists every process of the machine. */
-  looking?: Promise<ShellVerdicts>;
+  looking?: Promise<ShellVerdicts> | undefined;
 }
 
 export interface LeftoverDeps extends Pick<ActivityEffectDeps, "setWaiting" | "setBackground"> {

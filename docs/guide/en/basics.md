@@ -263,6 +263,7 @@ both ends.
 > **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
 > back, so with only servers left the cell turns to finished when the turn ends. On Windows a server cannot be told
 > apart, so a cell with only background commands left turns to finished about a minute after the turn, server or not.
+> A comment watch on a claude.ai artifact is not such work: a cell with only that left reads finished.
 
 ## Tiling many, pages, and reordering
 

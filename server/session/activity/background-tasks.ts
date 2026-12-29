@@ -8,6 +8,14 @@ import { isRecord } from "../../../common/isRecord.js";
 const RUNNING = "running";
 const SHELL = "shell";
 
+const ARTIFACT_WATCH_PREFIX = "live updates for artifact ";
+
+// A comment watch on a claude.ai artifact stays listed for as long as the session watches, with no
+// result to wait for. All three are needed: a Monitor tool's wait is a `monitor` too, and one on a
+// WebSocket may have no command either. The text after the prefix varies with how the watch began.
+const isArtifactWatch = (task: Record<string, unknown>): boolean =>
+  task.type === "monitor" && task.command === undefined && typeof task.description === "string" && task.description.startsWith(ARTIFACT_WATCH_PREFIX);
+
 export interface RunningTasks {
   /** The ids of the background shells, "" for one that gives none: any of them may be a server, which never ends. */
   shells: readonly string[];
@@ -15,12 +23,12 @@ export interface RunningTasks {
   others: number;
 }
 
-/** The listed tasks that are running, or undefined when the body has no list (an older
+/** The listed tasks that are running work or servers, or undefined when the body has no list (an older
  *  Claude Code, another agent) — which must leave the state as it was rather than clear it. An
  *  entry with any other status is not counted, so a status we do not know reads as today's idle. */
 export function runningTasksOf(value: unknown): RunningTasks | undefined {
   if (!Array.isArray(value)) return undefined;
-  const running = value.filter(isRecord).filter((task) => task.status === RUNNING);
+  const running = value.filter(isRecord).filter((task) => task.status === RUNNING && !isArtifactWatch(task));
   const shells = running.flatMap(({ type, id }) => (type === SHELL ? [typeof id === "string" ? id : ""] : []));
   return { shells, others: running.length - shells.length };
 }
