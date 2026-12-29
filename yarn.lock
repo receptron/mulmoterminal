@@ -1219,10 +1219,10 @@
   dependencies:
     opensheetmusicdisplay "^2.2.1"
 
-"@gui-chat-plugin/shapescript@^8.43.0":
-  version "8.43.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.43.0.tgz#4142fa54308b4b7978856f6ca31f4c6151f6e3ca"
-  integrity sha512-Hm0Y2+CCgk1/lj0CTLj3ZLw2XwDCPKdq2mM0noo2wJGN44J3NnK5zvrDoPXLefLqb7zXwOpXf7QTjVbyD0f2+A==
+"@gui-chat-plugin/shapescript@^8.55.0":
+  version "8.55.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.55.0.tgz#7b461f49c24fac6fdf856dc8fa49efb219ef6ad1"
+  integrity sha512-KjsohvG/is8rdKX1KK+YF7qq67WImNvOKB0pVyO79hhN7HYlMHi7nsWOb4UuAj0PRa05BJSwgDUB4b8AdIxJSQ==
   dependencies:
     "@gui-chat-plugin/common" "^0.1.0"
     "@pixiv/three-vrm" "^3.6.1"
