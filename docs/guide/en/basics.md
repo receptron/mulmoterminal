@@ -260,6 +260,7 @@ both ends.
 > background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
 > dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
 > background**. The finished colour and the sound wait until the last of that work has reported back.
+> A comment watch on a claude.ai artifact is not such work: a cell with only that left reads finished.
 
 ## Tiling many, pages, and reordering
 
