@@ -17,7 +17,7 @@ export interface ConnViewState {
   heatLevel: HeatLevel;
   /** How many finales this socket was told of, so a view can react to each one. */
   heatFinales: number;
-  /** How many of the session's agents reported something lately (#4387). */
+  /** How many of the session's agents sent a prompt or tool hook lately (#4387). */
   activeAgents: number;
   /** The session itself ended (not just the client). Kept on the slot so a remounted cell still knows. */
   sessionEnded: boolean;

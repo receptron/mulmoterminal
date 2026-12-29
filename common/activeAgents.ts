@@ -1,4 +1,4 @@
-// The `agents` frame: how many agents of a session reported something lately (#4387).
+// The `agents` frame: how many agents of a session sent a prompt or tool hook lately (#4387).
 import { isRecord } from "./isRecord.js";
 
 export interface AgentsFrame {

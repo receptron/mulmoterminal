@@ -396,6 +396,19 @@ describe("TerminalGrid (page renderer)", () => {
       expect(rows[1].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
       w.unmount();
     });
+
+    it("follows the row's background work and its slot's CPU", async () => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected" });
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", inBackground: true })]);
+      await nextTick();
+      const level = () => w.get('[data-testid="cockpit-burner"]').attributes("data-level");
+      expect(level()).toBe("simmer");
+      const view = connView.get("cell-test-cell-0");
+      if (view) view.heatLevel = 3;
+      await nextTick();
+      expect(level()).toBe("burn");
+      w.unmount();
+    });
   });
 
   // #3271: the roster folds to a rail of status dots, from any row's menu, and back from the rail's.

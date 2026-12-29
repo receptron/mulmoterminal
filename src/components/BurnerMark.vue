@@ -7,8 +7,9 @@ import { BURNER_LEVEL_KEY, showsAgentCount, type Burner, type BurnerLevel } from
 const props = defineProps<{ burner: Burner }>();
 const { t } = useI18n();
 
-// Its own background: the bar behind it is the directory's colour, which may be the flame's.
-const CHIP = "inline-flex h-[18px] flex-none items-center gap-0.5 rounded-[4px] bg-panel px-0.5";
+// Its own dark background in every theme: the bar behind it is the directory's colour, which may be
+// the flame's, and a light panel leaves the flame and the number too faint.
+const CHIP = "inline-flex h-[18px] flex-none items-center gap-0.5 rounded-[4px] bg-[#111111] px-0.5";
 const FLAME = "M0-10C2.4-6.5 3-4.6 3-2.8A3 3 0 0 1-3-2.8C-3-4.6-2.4-6.5 0-10Z";
 const FLAMES = [
   { x: 4.5, side: true, delay: "[animation-delay:-0.5s]" },

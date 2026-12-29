@@ -6,7 +6,7 @@ export type BurnerLevel = "simmer" | "cook" | "burn";
 
 export interface Burner {
   level: BurnerLevel;
-  /** Agents that reported something lately, the main one included. */
+  /** Agents that sent a prompt or tool hook lately, the main one included. */
   agents: number;
 }
 

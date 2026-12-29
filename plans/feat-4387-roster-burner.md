@@ -11,10 +11,10 @@ First part of #4387: items 1 to 3. The dot of a working roster row becomes a bur
 - **Levels** (`src/components/burner.ts`), only while the row reads as working:
   burn = 5 or more active agents, or CPU heat level 3 or more; simmer = background work alone; cook = the rest.
   Burn is decided first, so many background agents do not read as simmering.
-- **Active agents** are the distinct agents, the main one included, whose hooks arrived in the last minute
+- **Active agents** are the distinct agents, the main one included, that sent a prompt or tool hook in the last minute
   (`server/session/activity/active-agents.ts`). Subagent hooks carry `agent_id` already; nothing new is registered.
-  An agent that thinks, or runs one tool, for longer than that is not counted until its next hook.
-  A turn that ends with no background work clears the count, so the next turn does not inherit it.
+  An agent that thinks, or runs one tool, for longer than that is not counted until its next one.
+  A turn that ends, or fails, with no background work clears the count at once, so the next turn does not inherit it.
 - **Its own frame** (`agents`), not a field of `heat`: the heat needs tmux and `ps`, the count needs neither.
 - **CPU is measured whatever `playfulEffects` says.** "off" now hides the pictures only, in the browser.
 
