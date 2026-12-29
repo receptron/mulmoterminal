@@ -926,11 +926,9 @@ describe("mergeConfigUpdate", () => {
 
   // Every saved pair against every body, a missing key included: saved, answered and read back, the two
   // roster-row switches stay apart and only the one sent changes.
-  const SWITCH = [true, false];
-  const SENT = [true, false, undefined];
-  const saves = SWITCH.flatMap((compact) =>
-    SWITCH.flatMap((oneLine) => SENT.flatMap((sentCompact) => SENT.map((sentOneLine) => ({ compact, oneLine, sentCompact, sentOneLine })))),
-  );
+  const SAVED = [true, false].flatMap((compact) => [true, false].map((oneLine) => ({ compact, oneLine })));
+  const SENT = [true, false, undefined].flatMap((sentCompact) => [true, false, undefined].map((sentOneLine) => ({ sentCompact, sentOneLine })));
+  const saves = SAVED.flatMap((saved) => SENT.map((sent) => ({ ...saved, ...sent })));
   it.each(saves)("carries the roster-row switches through a save: %o", ({ compact, oneLine, sentCompact, sentOneLine }) => {
     const saved = baseConfig({ cockpitCompact: compact, cockpitIdleOneLine: oneLine });
     const expected = { cockpitCompact: sentCompact ?? compact, cockpitIdleOneLine: sentOneLine ?? oneLine };
