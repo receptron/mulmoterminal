@@ -3,10 +3,15 @@
 // The reap of a session whose last turn left something running (#4386), through the real lifecycle.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionLifecycle } from "../../../server/session/lifecycle.js";
+import { endOrphan } from "../../../server/session/end-orphan.js";
+import { forgetJustEnded } from "../../../server/session/just-ended.js";
 import { settleAtIdleNudge, watchLeftovers } from "../../../server/session/activity/turn-leftovers.js";
 import { activity, activityStateHydrated, ptys } from "../../../server/session/registry.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKill: vi.fn(() => "ended"), tmuxAgentsHeld: vi.fn() }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({
+  tmuxKill: vi.fn(() => "ended"),
+  tmuxAgentsHeld: vi.fn(),
+}));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -32,6 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
   ptys.delete(ID);
   activity.delete(ID);
+  forgetJustEnded(ID);
 });
 
 describe("a detached session that left something running", () => {
@@ -106,14 +112,19 @@ describe("a detached session that left something running", () => {
     expect(ptys.has(ID)).toBe(false);
   });
 
-  it.each([true, false])("leaves nothing to say of what an ended session had running (with a terminal here: %s)", async (hasTerminal) => {
+  it.each([
+    ["reaped", true],
+    ["reaped", false],
+    ["ended as an orphan", false],
+  ])("leaves nothing to say of what a session had running: %s (with a terminal here: %s)", async (how, hasTerminal) => {
     const lifecycle = createSessionLifecycle(makeDeps());
     const push = vi.fn();
     if (hasTerminal) ptys.set(ID, fakeEntry());
     const look = async () => ({ servers: 1, work: 0, unknown: 0 });
     lifecycle.setBackground(ID, 1, "Stop");
     const watched = watchLeftovers({ ...lifecycle, look }, ID, { tasks: { shells: ["b1"], others: 0 }, push });
-    lifecycle.reap(ID);
+    if (how === "reaped") lifecycle.reap(ID);
+    else endOrphan(ID);
     await watched;
     // An idle nudge that was on its way as it ended.
     await settleAtIdleNudge(lifecycle, ID, push);
