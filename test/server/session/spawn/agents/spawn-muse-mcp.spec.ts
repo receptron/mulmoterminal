@@ -43,6 +43,7 @@ vi.mock("../../../../../server/agents/muse/muse-mcp.js", async (importOriginal) 
 }));
 
 vi.mock("../../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+vi.mock("../../../../../server/session/activity/turn-leftovers.js", () => ({ endLeftoversOfOldProcess: () => undefined }));
 vi.mock("../../../../../server/session/registry.js", () => ({
   ptys: new Map(),
   claimedMuseSessions: new Set(),

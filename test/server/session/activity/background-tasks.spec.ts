@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../../../../server/session/activity/background-tasks.js";
+import { countOf, firedBySubagent, runningTasksOf, subagentIdOf } from "../../../../server/session/activity/background-tasks.js";
 
 // The shape a Stop carried on Claude Code 2.1.345 (plans/feat-3977-background-work.md).
 const shell = { id: "bar6swzcj", type: "shell", status: "running", description: "Sleep 45 seconds", command: "sleep 45" };
@@ -14,36 +14,45 @@ const artifactWatch = {
 };
 const monitor = { id: "btd6t6qzm", type: "monitor", status: "running", description: "sleep 25 then echo done", command: "sleep 25; echo done" };
 
-describe("runningBackgroundTasks", () => {
+describe("runningTasksOf", () => {
   it("counts the running entries of a list", () => {
-    expect(runningBackgroundTasks([shell, agent])).toBe(2);
-    expect(runningBackgroundTasks([shell])).toBe(1);
+    expect(countOf(runningTasksOf([shell, agent]))).toBe(2);
+    expect(countOf(runningTasksOf([shell]))).toBe(1);
   });
 
   it("reads an empty list as none running", () => {
-    expect(runningBackgroundTasks([])).toBe(0);
+    expect(countOf(runningTasksOf([]))).toBe(0);
   });
 
   // Absent is "this body says nothing", which must not be read as "nothing is running".
   it.each([undefined, null, "running", 2, {}, { length: 1 }])("answers undefined when there is no list: %j", (value) => {
-    expect(runningBackgroundTasks(value)).toBeUndefined();
+    expect(countOf(runningTasksOf(value))).toBeUndefined();
   });
 
   it("does not count an entry whose status is not running", () => {
-    expect(runningBackgroundTasks([{ ...shell, status: "completed" }, { ...agent, status: "pending" }, agent])).toBe(1);
+    expect(countOf(runningTasksOf([{ ...shell, status: "completed" }, { ...agent, status: "pending" }, agent]))).toBe(1);
   });
 
   it.each([null, "running", 1, [], { status: 1 }, { type: "shell" }])("does not count a malformed entry: %j", (entry) => {
-    expect(runningBackgroundTasks([entry, shell])).toBe(1);
+    expect(countOf(runningTasksOf([entry, shell]))).toBe(1);
+  });
+});
+
+describe("runningTasksOf, by what may be a server", () => {
+  it("names the shells, one without an id as well, and counts everything else as work", () => {
+    expect(runningTasksOf([shell, agent, { ...shell, id: 7 }, { type: "monitor", id: "m1", status: "running" }])).toEqual({
+      shells: ["bar6swzcj", ""],
+      others: 2,
+    });
   });
 
   it("does not count a comment watch on an artifact", () => {
-    expect(runningBackgroundTasks([artifactWatch])).toBe(0);
-    expect(runningBackgroundTasks([artifactWatch, shell, monitor])).toBe(2);
+    expect(countOf(runningTasksOf([artifactWatch]))).toBe(0);
+    expect(countOf(runningTasksOf([artifactWatch, shell, monitor]))).toBe(2);
   });
 
   it.each(["auto-armed on publish", "attached via /artifacts", "resume requested"])("does not count one that began another way: %s", (how) => {
-    expect(runningBackgroundTasks([{ ...artifactWatch, description: `live updates for artifact https://claude.ai/artifact/x (${how})` }])).toBe(0);
+    expect(countOf(runningTasksOf([{ ...artifactWatch, description: `live updates for artifact https://claude.ai/artifact/x (${how})` }]))).toBe(0);
   });
 
   it.each([
@@ -54,7 +63,7 @@ describe("runningBackgroundTasks", () => {
     ["another type described like a watch", { ...artifactWatch, type: "shell" }],
     ["a monitor with no description", { ...artifactWatch, description: undefined }],
   ])("still counts %s", (_name, task) => {
-    expect(runningBackgroundTasks([task])).toBe(1);
+    expect(countOf(runningTasksOf([task]))).toBe(1);
   });
 });
 

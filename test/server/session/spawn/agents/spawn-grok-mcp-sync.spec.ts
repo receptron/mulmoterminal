@@ -36,6 +36,7 @@ vi.mock("../../../../../server/agents/grok/grok-mcp.js", () => ({
 }));
 
 vi.mock("../../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+vi.mock("../../../../../server/session/activity/turn-leftovers.js", () => ({ endLeftoversOfOldProcess: () => undefined }));
 vi.mock("../../../../../server/session/registry.js", () => ({ ptys: new Map() }));
 
 // The relay wires activity/output plumbing this spec is not about, and it would reach the pubsub.

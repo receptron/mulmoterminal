@@ -7,8 +7,8 @@ export interface ActivityEffectDeps {
   setWaiting: (id: string, waiting: boolean, event?: string) => void;
   /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
   raiseDialog: (id: string) => void;
-  /** How many background tasks the turn left running (#3977). */
-  setBackground: (id: string, count: number, event?: string) => void;
+  /** How many background tasks the turn left running (#3977), and how many more run on with nobody waiting for them (#4386). */
+  setBackground: (id: string, count: number, event?: string, unawaited?: number) => void;
 }
 
 export function applyActivityEffects(deps: ActivityEffectDeps, sessionId: string, effects: readonly ActivityEffect[], event: string): void {

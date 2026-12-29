@@ -62,6 +62,6 @@ describe("backgroundEffect", () => {
   });
 
   it("does nothing when it did not move", () => {
-    expect(backgroundEffect({ background: 2 }, 2, "Stop", 1)).toEqual({ next: null, rearmReap: false });
+    expect(backgroundEffect({ background: 2, resultPending: true }, 2, "Stop", 1)).toEqual({ next: null, rearmReap: false });
   });
 });

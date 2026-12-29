@@ -23,8 +23,15 @@ describe("reapDecisionFor", () => {
     expect(reapDecisionFor({ working: false, background: 0 }, graces)).toEqual({ kind: "arm", delayMs: 30_000 });
   });
 
-  it("still arms the long grace when such a session waits on the user", () => {
-    expect(reapDecisionFor({ waiting: true, background: 1 }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
+  it.each([{ background: 1 }, { unawaited: 1 }])("still arms the long grace when such a session is stopped on a dialog: %j", (left) => {
+    expect(reapDecisionFor({ waiting: true, dialogs: [{ kind: "permission", at: 1 }], ...left }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
+  });
+
+  // Reaping would stop the server with the session (#4386). A dialog's label outlives it, so a mark alone keeps one too many by choice.
+  it.each([{ background: 1 }, { unawaited: 1 }])("keeps a finished session that left something running, unread or not: %j", (left) => {
+    expect(reapDecisionFor({ waiting: true, ...left }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ waiting: false, ...left }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ waiting: true, dialogs: [], ...left }, graces)).toEqual({ kind: "keep" });
   });
 
   // #541: Notification never clears `working`, so a background session blocked on a
