@@ -7,12 +7,20 @@ import { isRecord } from "../../../common/isRecord.js";
 
 const RUNNING = "running";
 
-/** How many of the listed tasks are running, or undefined when the body has no list (an older
+const ARTIFACT_WATCH_PREFIX = "live updates for artifact ";
+
+// A comment watch on a claude.ai artifact stays listed for as long as the session watches, with no
+// result to wait for. All three are needed: a Monitor tool's wait is a `monitor` too, and one on a
+// WebSocket may have no command either. The text after the prefix varies with how the watch began.
+const isArtifactWatch = (task: Record<string, unknown>): boolean =>
+  task.type === "monitor" && task.command === undefined && typeof task.description === "string" && task.description.startsWith(ARTIFACT_WATCH_PREFIX);
+
+/** How many of the listed tasks are running work the agent waits for, or undefined when the body has no list (an older
  *  Claude Code, another agent) — which must leave the state as it was rather than clear it. An
  *  entry with any other status is not counted, so a status we do not know reads as today's idle. */
 export function runningBackgroundTasks(value: unknown): number | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.filter((task) => isRecord(task) && task.status === RUNNING).length;
+  return value.filter((task) => isRecord(task) && task.status === RUNNING && !isArtifactWatch(task)).length;
 }
 
 /** The subagent a hook was fired inside: only those carry `agent_id`, so undefined is the main agent. */
