@@ -12,6 +12,7 @@ import { spawnCapture } from "../../../../server/infra/process/spawnCapture.js";
 
 const hasLsof = process.platform !== "win32" && spawnCapture("lsof", ["-v"]).status === 0;
 const UP_WITHIN_MS = 10_000;
+const SETUP_WITHIN_MS = 2 * UP_WITHIN_MS;
 // Each look may use up lsof's and ps's own time limits on a loaded machine.
 const LOOKS_WITHIN_MS = 60_000;
 // Another copy of this spec may run at the same time.
@@ -37,7 +38,7 @@ describe.skipIf(!hasLsof)("lookAtShells with real processes", () => {
     start(WORK, `console.log("up"); setInterval(() => {}, 1000)`);
     start(SERVER, `require("node:net").createServer().listen(0, "127.0.0.1", () => console.log("up"))`);
     await vi.waitFor(() => expect([WORK, SERVER].map((id) => readFileSync(outputOf(id), "utf8"))).toEqual(["up\n", "up\n"]), UP_WITHIN_MS);
-  });
+  }, SETUP_WITHIN_MS);
 
   afterAll(() => {
     started.forEach(({ pid }) => pid !== undefined && process.kill(-pid, "SIGKILL"));

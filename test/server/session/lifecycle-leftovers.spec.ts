@@ -49,18 +49,51 @@ describe("a detached session that left something running", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it("does not end a build once the subagent's dialog that armed the timer is answered", () => {
+  const GRACE_MS = 30 * 60_000;
+  const dialog = (at: number) => ({ kind: "permission" as const, at, agentId: "a1" });
+  const withDialogs = () => {
     vi.useFakeTimers();
     const lifecycle = createSessionLifecycle(makeDeps());
     ptys.set(ID, fakeEntry());
-    activity.set(ID, { working: true, dialogs: [{ kind: "permission", at: 1, agentId: "a1" }] });
-    lifecycle.raiseDialog(ID);
-    lifecycle.setBackground(ID, 2, "Stop");
-    lifecycle.setWorking(ID, false, "Stop");
+    const setDialogs = (...dialogs: ReturnType<typeof dialog>[]) => {
+      const previous = activity.get(ID)?.dialogs ?? [];
+      activity.set(ID, { ...activity.get(ID), dialogs });
+      lifecycle.noteDialogsMoved(ID, previous);
+    };
+    const mainStop = () => {
+      lifecycle.setBackground(ID, 2, "Stop");
+      lifecycle.setWorking(ID, false, "Stop");
+    };
+    const open = (at: number) => {
+      setDialogs(dialog(at));
+      lifecycle.raiseDialog(ID);
+    };
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    return { mainStop, open, answer: () => setDialogs() };
+  };
+
+  it.each(["before", "after"])("does not end a build once a subagent's dialog that opened %s the main agent's Stop is answered", (when) => {
+    const { mainStop, open, answer } = withDialogs();
+    if (when === "after") mainStop();
+    open(1);
+    if (when === "before") mainStop();
     expect(vi.getTimerCount()).toBe(1);
-    activity.set(ID, { ...activity.get(ID), dialogs: [] });
+    answer();
     vi.advanceTimersByTime(24 * 60 * 60_000);
     expect(ptys.has(ID)).toBe(true);
+  });
+
+  it("gives a second dialog the whole grace", () => {
+    const { mainStop, open, answer } = withDialogs();
+    mainStop();
+    open(1);
+    vi.advanceTimersByTime(GRACE_MS - 60_000);
+    answer();
+    open(2);
+    vi.advanceTimersByTime(GRACE_MS - 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(ptys.has(ID)).toBe(false);
   });
 
   it("ends one whose dialog nobody answers, after the long grace", () => {

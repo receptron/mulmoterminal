@@ -7,7 +7,6 @@
 // scheduled background sessions (nobody there to answer) leaked tmux sessions (#541).
 
 import { hasTasksRunning } from "../activity/activity-transition.js";
-import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 
 export interface ReapActivity {
   working?: boolean;
@@ -16,8 +15,7 @@ export interface ReapActivity {
   background?: number;
   // Tasks that run on with nobody waiting for them (#4386): reaping would kill those too.
   unawaited?: number;
-  event?: string | null;
-  // The dialogs it is stopped on: a subagent's stays open past the Stop that relabels the row.
+  // The dialogs it is stopped on now. Not the row's label, which outlives an answered one and is replaced over an open one.
   dialogs?: readonly unknown[];
   // Idle by the agent's own record alone (activity/presumed-idle.ts): it may be in a turn nobody here has heard of.
   presumedIdle?: boolean;
@@ -34,12 +32,11 @@ export type ReapDecision = { kind: "keep" } | { kind: "arm"; delayMs: number };
 
 export function reapDecisionFor(activity: ReapActivity | undefined, graces: ReapGraces): ReapDecision {
   if (activity?.presumedIdle) return { kind: "keep" };
-  // A finished turn's mark over something still running is nothing to answer, unlike a dialog (#541).
-  const leftRunning = hasTasksRunning(activity);
-  const isAsking = activity?.event === DIALOG_EVENT || (activity?.dialogs?.length ?? 0) > 0;
-  if (activity?.waiting && leftRunning && !isAsking) return { kind: "keep" };
+  // What still runs is only ever ended over a dialog nobody answers (#541). In doubt it is kept.
+  const isAsking = (activity?.dialogs?.length ?? 0) > 0;
+  if (hasTasksRunning(activity) && !(activity?.waiting && isAsking)) return { kind: "keep" };
   if (activity?.waiting) return { kind: "arm", delayMs: graces.waitingMs };
-  if (activity?.working || leftRunning) return { kind: "keep" }; // clearly working, don't close it
+  if (activity?.working) return { kind: "keep" }; // clearly working, don't close it
   return { kind: "arm", delayMs: graces.idleMs };
 }
 

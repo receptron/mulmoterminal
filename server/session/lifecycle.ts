@@ -364,9 +364,10 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
     setBackground: (id: string, count: number, event?: string, unawaited?: number) =>
       applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now(), unawaited)),
-    /** The dialogs on record moved on from `previous`; one that opened ends the width hold. */
+    /** The dialogs on record moved on from `previous`: one that opened ends the width hold, and each has a grace of its own. */
     noteDialogsMoved: (id: string, previous: readonly OpenDialog[]) => {
       if (holdsWidth({ ...activity.get(id), dialogs: previous }) && !holdsWidthNow(id)) noteWidthHoldEnded(deps, id);
+      armReapForDetached(deps, id);
     },
   };
 }

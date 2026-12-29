@@ -28,9 +28,9 @@ Every running entry of a Stop's `background_tasks` is treated as work the user w
   tell" (Windows has no `lsof`; the layout above may change): called early rather than never.
 - `background` counts what is waited for, and is what the UI and the overview show as busy. `unawaited` counts what runs on with nobody
   waiting: servers, and what the nudge gave up on. The split is made once nothing is waited for; until then `background` is the total.
-- Both are persisted, and a detached session with either is not reaped, marked done or not. One stopped on a dialog keeps the long grace
-  (#541). A new process under the same id starts from none. The user's own `sessionIdleReapDays` sweep is as before: it ends what nobody
-  has attached to for days.
+- Both are persisted, and the grace of a detached session does not end one with either, marked done or not. The exception is a dialog that is on record
+  as open and that nobody answers (#541); the row's label is not asked, since it outlives the dialog. Each dialog has a grace of its own. A new process under the same id starts from none. The user's own `sessionIdleReapDays` sweep is as before: it ends what nobody
+  has attached to for days. So is the retention of scheduled sessions.
 - `resultPending` says that the end of the turn is still to be told. A Stop that left something waited for sets it. The next turn, a
   move to another conversation (`/clear`, `/resume`) and the telling itself clear it. It is persisted, so nothing has to be inferred
   after a server restart. Without it, or with a dialog open, a turn is settled without a mark, a sound or a push.

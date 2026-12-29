@@ -24,18 +24,14 @@ describe("reapDecisionFor", () => {
   });
 
   it.each([{ background: 1 }, { unawaited: 1 }])("still arms the long grace when such a session is stopped on a dialog: %j", (left) => {
-    expect(reapDecisionFor({ waiting: true, event: "Notification", ...left }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
+    expect(reapDecisionFor({ waiting: true, dialogs: [{ kind: "permission", at: 1 }], ...left }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
   });
 
-  it("arms the long grace over a subagent's dialog, which the main agent's Stop relabels", () => {
-    const asking = { waiting: true, event: "Stop", background: 1, dialogs: [{ kind: "permission", at: 1, agentId: "a1" }] };
-    expect(reapDecisionFor(asking, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
-  });
-
-  // Reaping would stop the server with the session (#4386).
+  // Reaping would stop the server with the session (#4386). A dialog's label outlives it, so a mark alone keeps one too many by choice.
   it.each([{ background: 1 }, { unawaited: 1 }])("keeps a finished session that left something running, unread or not: %j", (left) => {
-    expect(reapDecisionFor({ waiting: true, event: "Stop", ...left }, graces)).toEqual({ kind: "keep" });
-    expect(reapDecisionFor({ waiting: false, event: "Stop", ...left }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ waiting: true, ...left }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ waiting: false, ...left }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ waiting: true, dialogs: [], ...left }, graces)).toEqual({ kind: "keep" });
   });
 
   // #541: Notification never clears `working`, so a background session blocked on a
