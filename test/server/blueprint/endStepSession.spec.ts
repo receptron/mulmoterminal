@@ -14,7 +14,10 @@ vi.mock("../../../server/blueprint/executorLock.js", async (original) => ({
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxHasSession: () => true,
-  tmuxKillSession: (id: string) => done.push(`killed ${id}`),
+  tmuxKill: (id: string) => {
+    done.push(`killed ${id}`);
+    return "ended";
+  },
 }));
 vi.mock("../../../server/session/registry.js", async (original) => ({
   ...(await original<object>()),

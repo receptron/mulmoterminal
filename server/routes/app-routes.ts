@@ -21,6 +21,7 @@ import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/pr
 import { announceCellClose } from "../session/cell-close-announce.js";
 import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
 import { rememberSessionClosed } from "../session/closed-sessions.js";
+import { endOrphan } from "../session/end-orphan.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -177,7 +178,7 @@ import type { createCopilotSpawner } from "../session/spawn/agents/spawn-copilot
 import type { createCursorSpawner } from "../session/spawn/agents/spawn-cursor.js";
 import type { createTranslationWorker } from "../session/scheduled/translation-worker.js";
 import type { createTitleManager } from "../session/list/session-title.js";
-import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
+import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
 import { mountAskAnswerRoutes, mountAskUserTool } from "./ask-user-routes.js";
 import { askUserDeps } from "./ask-user-on-host.js";
@@ -836,7 +837,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     isValidSessionId: (id) => SESSION_ID_RE.test(id),
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
-    killTmux: tmuxKillSession,
+    killTmux: endOrphan,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     rememberClosed: rememberSessionClosed,
@@ -875,13 +876,11 @@ function mountSwitchToken(app: Express, deps: AppRouteDeps): void {
     pin: pinSwitchedToken,
     clearPin: clearSwitchedToken,
     noteMovedFrom,
-    dropMovedFrom: (sessionId) => {
-      takeMovedFrom(sessionId);
-    },
+    dropMovedFrom: takeMovedFrom,
     labelOf: (tokenId) => rotationLoginLabel(getTokenRotation(), tokenId),
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
-    killTmux: tmuxKillSession,
+    killTmux: endOrphan,
   });
 }
 
