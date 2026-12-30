@@ -15,7 +15,15 @@ const ARTIFACTS_PREFIX = "artifacts/";
 // Every argument of the tool that names a file. A spec walks the package's schema and fails when it
 // grows one that is not listed here, so a new file field arrives as a red test, not a refusal.
 const SHEET_SOURCES = ["csv", "json", "parquet"] as const;
-export const SPREADSHEET_FILE_ARGUMENTS = ["path", "xlsx.file", "export[].file", ...SHEET_SOURCES.map((source) => `sheets[].${source}.file`)];
+export const SPREADSHEET_FILE_ARGUMENTS = [
+  "path",
+  "xlsx.file",
+  "export[].file",
+  ...SHEET_SOURCES.map((source) => `sheets[].${source}.file`),
+  "data.import",
+  "data.show.path",
+  "data.list",
+];
 
 // The root is asked for only when an argument is absolute, as the narration side does: a call that
 // names no path must not depend on the artifacts backend being up.
@@ -23,6 +31,17 @@ const relativePath = (value: string, root: () => string): string => (path.isAbso
 
 const withRelativeFile = (entry: unknown, root: () => string): unknown =>
   isRecord(entry) && typeof entry.file === "string" ? { ...entry, file: relativePath(entry.file, root) } : entry;
+
+const withRelativeEntries = (record: Record<string, unknown>, keys: readonly string[], root: () => string): Record<string, unknown> => ({
+  ...record,
+  ...Object.fromEntries(keys.flatMap((key) => (typeof record[key] === "string" ? [[key, relativePath(record[key], root)]] : []))),
+});
+
+const withRelativeDataset = (data: unknown, root: () => string): unknown => {
+  if (!isRecord(data)) return data;
+  const rewritten = withRelativeEntries(data, ["import", "list"], root);
+  return isRecord(data.show) ? { ...rewritten, show: withRelativeEntries(data.show, ["path"], root) } : rewritten;
+};
 
 const withRelativeSources = (sheet: unknown, root: () => string): unknown => {
   if (!isRecord(sheet)) return sheet;
@@ -40,6 +59,7 @@ export function relativizeSpreadsheetPaths(args: unknown, root: () => string): u
   if (args.xlsx !== undefined) rewritten.xlsx = withRelativeFile(args.xlsx, root);
   if (Array.isArray(args.export)) rewritten.export = args.export.map((entry: unknown) => withRelativeFile(entry, root));
   if (Array.isArray(args.sheets)) rewritten.sheets = args.sheets.map((sheet: unknown) => withRelativeSources(sheet, root));
+  if (args.data !== undefined) rewritten.data = withRelativeDataset(args.data, root);
   return rewritten;
 }
 
