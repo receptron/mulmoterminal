@@ -65,6 +65,10 @@ describe("relativizeSpreadsheetPaths — what it rewrites", () => {
       data: { list: "artifacts/data", cursor: inside("c") },
     });
   });
+
+  it("the artifacts root itself, as the folder to list", () => {
+    expect(relativizeSpreadsheetPaths({ data: { list: ROOT } }, root)).toEqual({ data: { list: "artifacts" } });
+  });
 });
 
 describe("relativizeSpreadsheetPaths — what it leaves alone", () => {
@@ -77,8 +81,9 @@ describe("relativizeSpreadsheetPaths — what it leaves alone", () => {
     expect(relativizeSpreadsheetPaths({ path: OUTSIDE, export: [{ file: OUTSIDE }] }, root)).toEqual({ path: OUTSIDE, export: [{ file: OUTSIDE }] });
   });
 
-  it("the root itself", () => {
-    expect(relativizeSpreadsheetPaths({ path: ROOT }, root)).toEqual({ path: ROOT });
+  it("the root itself, where a file is named", () => {
+    const args = { path: ROOT, data: { import: ROOT, show: { id: "i", path: ROOT } } };
+    expect(relativizeSpreadsheetPaths(args, root)).toEqual(args);
   });
 
   it("cell values that look like paths", () => {
@@ -127,7 +132,7 @@ describe("relativizeSpreadsheetPaths — asking for the root", () => {
   };
 
   it("does not, when no argument is absolute", () => {
-    const args = { title: "T", path: "artifacts/a.json", export: [{ file: "artifacts/b.csv" }] };
+    const args = { title: "T", path: "artifacts/a.json", export: [{ file: "artifacts/b.csv" }], data: { import: "artifacts/a.csv", list: "artifacts" } };
     expect(relativizeSpreadsheetPaths(args, unavailable)).toEqual(args);
   });
 

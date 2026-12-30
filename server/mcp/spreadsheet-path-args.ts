@@ -10,7 +10,8 @@ import { isRecord } from "../../common/isRecord.js";
 import { workspaceRelativeArtifact } from "../backends/plugins/workspaceRelativeArtifact.js";
 import { absolutize, absolutizeArtifactPaths } from "./narration-artifact-paths.js";
 
-const ARTIFACTS_PREFIX = "artifacts/";
+const ARTIFACTS_DIR = "artifacts";
+const ARTIFACTS_PREFIX = `${ARTIFACTS_DIR}/`;
 
 // Every argument of the tool that names a file. A spec walks the package's schema and fails when it
 // grows one that is not listed here, so a new file field arrives as a red test, not a refusal.
@@ -29,18 +30,19 @@ export const SPREADSHEET_FILE_ARGUMENTS = [
 // names no path must not depend on the artifacts backend being up.
 const relativePath = (value: string, root: () => string): string => (path.isAbsolute(value) ? workspaceRelativeArtifact(value, root()) : value);
 
-const withRelativeFile = (entry: unknown, root: () => string): unknown =>
-  isRecord(entry) && typeof entry.file === "string" ? { ...entry, file: relativePath(entry.file, root) } : entry;
+// Only a folder may be the root itself; a file argument naming it is left for the package to refuse.
+const relativeFolder = (value: string, root: () => string): string => (path.isAbsolute(value) && value === root() ? ARTIFACTS_DIR : relativePath(value, root));
 
-const withRelativeEntries = (record: Record<string, unknown>, keys: readonly string[], root: () => string): Record<string, unknown> => ({
-  ...record,
-  ...Object.fromEntries(keys.flatMap((key) => (typeof record[key] === "string" ? [[key, relativePath(record[key], root)]] : []))),
-});
+const withRewritten = (entry: unknown, key: string, rewrite: (value: string) => string): unknown =>
+  isRecord(entry) && typeof entry[key] === "string" ? { ...entry, [key]: rewrite(entry[key]) } : entry;
+
+const withRelativeFile = (entry: unknown, root: () => string): unknown => withRewritten(entry, "file", (value) => relativePath(value, root));
 
 const withRelativeDataset = (data: unknown, root: () => string): unknown => {
-  if (!isRecord(data)) return data;
-  const rewritten = withRelativeEntries(data, ["import", "list"], root);
-  return isRecord(data.show) ? { ...rewritten, show: withRelativeEntries(data.show, ["path"], root) } : rewritten;
+  const imported = withRewritten(data, "import", (value) => relativePath(value, root));
+  const listed = withRewritten(imported, "list", (value) => relativeFolder(value, root));
+  if (!isRecord(listed) || listed.show === undefined) return listed;
+  return { ...listed, show: withRewritten(listed.show, "path", (value) => relativePath(value, root)) };
 };
 
 const withRelativeSources = (sheet: unknown, root: () => string): unknown => {
