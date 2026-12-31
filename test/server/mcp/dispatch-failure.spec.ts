@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import path from "node:path";
 import { MAX_REASON_CHARS, MAX_TOLD_CHARS, dispatchFailure, refusalReason } from "../../../server/mcp/dispatch-failure.js";
 import { buildGuiMcpServer } from "../../../server/mcp/broker.js";
+import { SUBMIT_TRANSLATION_TOOL_NAME } from "../../../server/mcp/tool-gate.js";
 import { initArtifactsBackend } from "../../../server/backends/plugins/artifacts.js";
 import type { GuiCallRecorder } from "../../../server/mcp/gui-call-history.js";
 import { callTool, stubFetch } from "../../helpers/guiMcpClient.js";
@@ -101,5 +102,20 @@ describe("a refused tool call, as the agent receives it", () => {
     const failure = await callTool(buildGuiMcpServer(SESSION, "http://127.0.0.1:1", { history }), "presentHtml", {}).catch(String);
     expect(failure).toMatch(/responded 502$/);
     expect(ends).toEqual([["failed", expect.stringMatching(/responded 502$/)]]);
+  });
+
+  // The broker's own two posts are no refusal of the agent's call: their status is told alone.
+  it.each([
+    ["the result cannot be shown", "presentHtml", "/api/agent/toolResult", {}, [["failed", expect.stringMatching(/responded 500$/)]]],
+    ["a translation cannot be handed in", SUBMIT_TRANSLATION_TOOL_NAME, "/api/translation/submit", { submitTranslationTool: true }, []],
+  ])("tells the status alone when %s", async (_label, tool, failing, opts, ended) => {
+    const ends: unknown[] = [];
+    const history: GuiCallRecorder = { start: () => {}, end: (call) => void ends.push([call.status, call.toolOutput]) };
+    vi.stubGlobal("fetch", async (url: unknown) =>
+      String(url).endsWith(failing) ? Response.json({ error: "inner detail" }, { status: 500 }) : Response.json({ message: "ok", data: { html: "<p/>" } }),
+    );
+    const failure = await callTool(buildGuiMcpServer(SESSION, "http://127.0.0.1:1", { history, ...opts }), tool, {}).catch(String);
+    expect(failure).toMatch(new RegExp(`${failing} responded 500$`));
+    expect(ends).toEqual(ended);
   });
 });
