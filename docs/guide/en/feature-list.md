@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 18.1.0
+as_of: 18.2.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -267,7 +267,7 @@ More: [Configuration](config.html)
 More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.html) · [Spreadsheets and charts](spreadsheet.html) · [Shared apps](shared-apps.html)
 
 ### Canvas
-- Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell; formulas are drawn in documents, inside mermaid diagrams too
+- Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell; formulas are drawn in documents, inside mermaid diagrams too; a link to another site in an HTML page opens in a new browser tab
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
 - Edit a document on the canvas inside its card, and draft what you changed into the cell\'s input box as a diff with its Chat button (not sent)
 - Open any app (a GUI tool or an installed plugin) for any cell, whatever tools its folder switched on: name it and the agent opens it, press **Apps** on the canvas (or **Apps on the Canvas** in the command palette) to fill in its form yourself, or run `mulmoterminal app` from a shell
@@ -279,14 +279,14 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Every editor undoes and redoes your changes: the toolbar's buttons, Cmd/Ctrl+Z, and Shift+Cmd/Ctrl+Z or Ctrl+Y
 
 ### Sheets and charts
-- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables; the agent can edit a saved workbook in place and export it as `.xlsx`, `.ods`, `.csv` or `.json`
+- A sheet with formulas that recalculates as you edit and saves to Excel; it has many functions for statistics, forecasts and classification, and can hold your own; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables; the agent can edit a saved workbook in place and export it as `.xlsx`, `.ods`, `.csv` or `.json`
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
 - The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, a Japanese company's annual securities report from EDINET, its public record from gBizINFO and its registered facts from the corporate-number service, Bank of Japan and FRED time series, and a US-listed company's annual figures from SEC EDGAR; it searches, you pick the table or report, and it opens as a sheet; the API keys (and SEC EDGAR's contact address) are entered in Settings and kept in a file of their own
 - A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming
 
 ### 3D and sound
-- Build ShapeScript 3D models, with surface patterns written as small functions, clouds, mist, water and wind (on screen only), and export them (USDZ, GLB, STL); publish to a public gallery
+- Build ShapeScript 3D models, with surface patterns written as small functions, clouds, mist, water, wind and sound effects (on screen only), and export them (USDZ, GLB, STL); publish to a public gallery
 - Assemble solid models of parts, with an inspection report and STEP, STL and drawings
 - Write short jingles and sound effects, played with a waveform; save as MIDI
 
