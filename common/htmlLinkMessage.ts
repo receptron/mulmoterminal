@@ -27,7 +27,9 @@ export const htmlLinkMessage = (data: unknown): HtmlLinkMessage | null => {
  *  Whether the page handled the click, and where the link goes, are known only when its handlers are
  *  done, and by then the browser is following the link. So the link becomes a `_blank` one as the click
  *  leaves the page's handlers — this frame has no `allow-popups`, so following that does nothing — and
- *  is handed over afterwards unless the page cancelled it. Not sooner: a handler may read `target`. A
+ *  is handed over afterwards unless the page cancelled it. Not sooner: a handler may read `target`. The
+ *  click leaves at the window, or at the element where it was stopped, so each one on its way is asked
+ *  last; `stopImmediatePropagation` skips that question, so it is followed by one of its own. A
  *  click with a modifier key is left alone: the browser opens that one itself, sandbox or not, and
  *  handing it over too would open it twice.
  *
@@ -39,6 +41,7 @@ export const HTML_LINK_REPORTER_TAG = `<script>(() => {
   const host = [window.parent, window.top].find((candidate) => typeof candidate?.postMessage === "function");
   if (host === window) return;
   const setTimeout = window.setTimeout.bind(window);
+  const queueMicrotask = window.queueMicrotask.bind(window);
   const post = (message) => host.postMessage({ ...message, source: ${JSON.stringify(HTML_LINK_FROM_FRAME)} }, "*");
   const hrefOf = (link) => (link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "").trim();
   const isExternal = (link) => ${EXTERNAL_HREF}.test(hrefOf(link));
@@ -48,7 +51,8 @@ export const HTML_LINK_REPORTER_TAG = `<script>(() => {
   });
   window.addEventListener("click", (event) => {
     if (!answered || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.composedPath().find((node) => typeof node.matches === "function" && node.matches("a, area"));
+    const path = event.composedPath();
+    const link = path.find((node) => typeof node.matches === "function" && node.matches("a, area"));
     if (!link) return;
     let written;
     const disarm = () => {
@@ -56,19 +60,18 @@ export const HTML_LINK_REPORTER_TAG = `<script>(() => {
       written = link.getAttribute("target");
       link.setAttribute("target", "_blank");
     };
-    const atTheEnd = (current) => {
-      if (current === event) disarm();
+    const asItLeaves = (current) => {
+      if (current === event && (event.cancelBubble || event.currentTarget === window)) disarm();
     };
-    window.addEventListener("click", atTheEnd);
-    ["stopPropagation", "stopImmediatePropagation"].forEach((name) => {
-      const stop = event[name];
-      event[name] = () => {
-        disarm();
-        stop.call(event);
-      };
-    });
+    path.forEach((node) => node.addEventListener("click", asItLeaves));
+    const stopAtOnce = event.stopImmediatePropagation;
+    event.stopImmediatePropagation = () => {
+      stopAtOnce.call(event);
+      disarm();
+      queueMicrotask(disarm);
+    };
     setTimeout(() => {
-      window.removeEventListener("click", atTheEnd);
+      path.forEach((node) => node.removeEventListener("click", asItLeaves));
       if (written !== undefined && link.getAttribute("target") === "_blank") {
         if (written === null) link.removeAttribute("target");
         else link.setAttribute("target", written);

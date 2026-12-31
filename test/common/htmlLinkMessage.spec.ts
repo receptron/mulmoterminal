@@ -86,6 +86,7 @@ describe("the link reporter", () => {
     ["an SVG link", `<svg><a href="${HREF}"><text id="target">x</text></a></svg>`],
     ["an SVG link written with xlink", `<svg><a xlink:href="${HREF}"><text id="target">x</text></a></svg>`],
     ["a link whose click a row above it stops", `<div onclick="event.stopPropagation()">${LINK}</div>`],
+    ["a link whose click a row above it stops the old way", `<div onclick="event.cancelBubble = true">${LINK}</div>`],
     ["a link whose own handler stops the click at once", `<a id="target" href="${HREF}" onclick="event.stopImmediatePropagation()">x</a>`],
     ["a link whose handler clicks something else", `${LINK}<b id="b">b</b><script>target.onclick = () => b.click()</script>`],
     [
@@ -164,11 +165,19 @@ describe("the link reporter", () => {
   it.each([
     ["adds a query to it", HREF, "this.href += '?format=csv'"],
     ["writes it only then", "#", `this.href = '${HREF}?format=csv'`],
-    ["writes it after stopping the click", HREF, "event.stopPropagation(); this.href += '?format=csv'"],
+    ["adds a query after stopping the click", HREF, "event.stopPropagation(); this.href += '?format=csv'"],
+    ["writes it only after stopping the click", "#", `event.stopPropagation(); this.href = '${HREF}?format=csv'`],
+    ["writes it only after stopping the click the old way", "#", `event.cancelBubble = true; this.href = '${HREF}?format=csv'`],
   ])("hands over the destination as the click left it, when the page %s", async (_name, href, handler) => {
     const page = await framedPage(`<a id="target" href="${href}" onclick="${handler}">x</a>`);
     expect(await click(page.window)).toEqual({ target: "_blank" });
     expect(page.posted()).toEqual([HELLO, { ...OPEN, href: `${HREF}?format=csv` }]);
+  });
+
+  it("leaves a link the page points back into itself after stopping the click", async () => {
+    const page = await framedPage(`<a id="target" href="${HREF}" onclick="event.stopPropagation(); this.href = '#details'">x</a>`);
+    expect(await click(page.window)).toEqual({ target: null });
+    expect(page.posted()).toEqual([HELLO]);
   });
 
   it("works in a page whose own names hide the browser's", async () => {
