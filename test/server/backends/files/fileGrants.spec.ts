@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import express from "express";
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
@@ -119,6 +119,7 @@ describe("one-file grants for a file outside the served directories", () => {
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("content-security-policy")).toContain("sandbox");
+    expect(await page.text()).toBe(readFileSync(path.join(outside, "page.html"), "utf8"));
     expect((await request((body.url ?? "").replace(/page\.html$/, "secret.png"))).status).toBe(404);
   });
 

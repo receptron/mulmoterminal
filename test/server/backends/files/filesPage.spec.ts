@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from "vitest";
 import express from "express";
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
@@ -42,7 +42,8 @@ describe("the Files pane's page route", () => {
     expect(csp).toContain("sandbox allow-scripts");
     expect(csp).not.toContain("allow-same-origin");
     expect(csp).toContain("connect-src 'none'");
-    expect(await res.text()).toContain("WEEKLY");
+    // The file and nothing after it: the pane takes no message from a page (#2269).
+    expect(await res.text()).toBe(readFileSync(path.join(session, "reports", "weekly.html"), "utf8"));
   });
 
   // The pane's version query does not name another file.

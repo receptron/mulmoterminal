@@ -18,7 +18,9 @@ export function streamErrorAction(headersSent: boolean): StreamErrorAction {
 
 // A response closed early destroys the stream: `pipe` alone leaves it paused with its file open. That
 // includes one that closed before this was called, whose `close` will not be emitted again.
-function pipeToResponse(stream: Readable, res: Response): void {
+//
+// `tail` is sent after the file, and only when the file was read to its end.
+function pipeToResponse(stream: Readable, res: Response, tail?: string): void {
   // Registered before anything can return: destroying a stream does not stop its pending open failing.
   stream.on("error", () => {
     if (res.destroyed) return;
@@ -32,17 +34,23 @@ function pipeToResponse(stream: Readable, res: Response): void {
     return;
   }
   res.on("close", () => stream.destroy());
-  stream.pipe(res);
+  if (tail === undefined) {
+    stream.pipe(res);
+    return;
+  }
+  stream.on("end", () => res.end(tail));
+  stream.pipe(res, { end: false });
 }
 
 // Pipe a file to the response with the error handling above. `range` streams a byte slice
 // (the caller has already set 206 + Content-Range); omit it for the whole file. `fd`, when given, is
-// a descriptor already open on `abs`: the stream reads it, and closes it when done.
-export function streamFileToResponse(abs: string, res: Response, range?: { start: number; end: number }, fd?: number): void {
-  pipeToResponse(createReadStream(abs, { ...range, ...(fd === undefined ? {} : { fd }) }), res);
+// a descriptor already open on `abs`: the stream reads it, and closes it when done. `tail` is text to
+// send after the file.
+export function streamFileToResponse(abs: string, res: Response, range?: { start: number; end: number }, fd?: number, tail?: string): void {
+  pipeToResponse(createReadStream(abs, { ...range, ...(fd === undefined ? {} : { fd }) }), res, tail);
 }
 
 /** `streamFileToResponse` for an already-open handle, which the stream closes when it is done. */
-export function streamHandleToResponse(handle: FileHandle, res: Response): void {
-  pipeToResponse(handle.createReadStream(), res);
+export function streamHandleToResponse(handle: FileHandle, res: Response, tail?: string): void {
+  pipeToResponse(handle.createReadStream(), res, tail);
 }
