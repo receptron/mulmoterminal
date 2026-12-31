@@ -4,6 +4,20 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@18.3.0 — 2027-01-01
+
+> **Setup guide:** [18.3.0 — Keep a CSV as data with a description, and the agent hears why a tool refused](https://receptron.github.io/mulmoterminal/guide/en/v18.3.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.3.0.html))
+
+A CSV can be imported as a dataset, which 18.2.0 offered and always refused, and an agent whose tool call is refused is told why. Nothing has to be configured.
+
+### Features
+
+- [#4421](https://github.com/receptron/mulmoterminal/pull/4421) — `presentSpreadsheet`'s `data.import` works (#4420). It keeps a copy of a CSV, TSV or text file from `artifacts/` in `artifacts/data`, with a description of what it holds beside it. The host now has the conditional write it needs, `FileOps.writeIf`: write only if the stored file is still the one that was read. For that, every write and delete a plugin makes through the host's `FileOps` takes one queue, so a slow one holds those after it; readers do not wait.
+
+### Fixes
+
+- [#4423](https://github.com/receptron/mulmoterminal/pull/4423) — when a GUI tool refuses a call, the agent gets the tool's reason after `responded 400`, not the status alone (#4422). The reason is cut when it is long, and the artifact paths in it are written as in a successful reply. The tools pane's history shows it too, for the agents whose calls MulmoTerminal records itself.
+
 ## mulmoterminal@18.2.0 — 2026-12-31
 
 > **Setup guide:** [18.2.0 — Links in an HTML page open in a new tab, and 3D models get sound and an underwater look](https://receptron.github.io/mulmoterminal/guide/en/v18.2.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.2.0.html))

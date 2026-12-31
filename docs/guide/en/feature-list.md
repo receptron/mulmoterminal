@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 18.2.0
+as_of: 18.3.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -281,6 +281,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 ### Sheets and charts
 - A sheet with formulas that recalculates as you edit and saves to Excel; it has many functions for statistics, forecasts and classification, and can hold your own; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables; the agent can edit a saved workbook in place and export it as `.xlsx`, `.ods`, `.csv` or `.json`
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
+- Keep a CSV as data with a description of its columns, for agents in other conversations to use too
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
 - The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, a Japanese company's annual securities report from EDINET, its public record from gBizINFO and its registered facts from the corporate-number service, Bank of Japan and FRED time series, and a US-listed company's annual figures from SEC EDGAR; it searches, you pick the table or report, and it opens as a sheet; the API keys (and SEC EDGAR's contact address) are entered in Settings and kept in a file of their own
 - A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming

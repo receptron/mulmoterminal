@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **18.2.0 is out.** A link in an HTML page on the Canvas opens in a new tab, and 3D models get sound effects and an underwater look. [Setup guide](v18.2.0.html) · 18.1.0: a flame shows how hard each session works, with one burner per project ([guide](v18.1.0.html))
+> **18.3.0 is out.** A CSV can be kept as data with a description of its columns. [Setup guide](v18.3.0.html) · 18.2.0: a link in an HTML page on the Canvas opens in a new tab, and 3D models get sound effects and an underwater look ([guide](v18.2.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
