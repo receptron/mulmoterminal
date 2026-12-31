@@ -29,7 +29,9 @@ export const htmlLinkMessage = (data: unknown): HtmlLinkMessage | null => {
  *  leaves the page's handlers — this frame has no `allow-popups`, so following that does nothing — and
  *  is handed over afterwards unless the page cancelled it. Not sooner: a handler may read `target`. The
  *  click leaves at the window, or at the element where it was stopped, so each one on its way is asked
- *  last; `stopImmediatePropagation` skips that question, so it is followed by one of its own. A
+ *  last; `stopImmediatePropagation` skips that question, so it is followed by one of its own — in a
+ *  microtask, which for a user's click runs between the handler and the browser, and at once for a
+ *  click a script made, where it would not. A
  *  click with a modifier key is left alone: the browser opens that one itself, sandbox or not, and
  *  handing it over too would open it twice.
  *
@@ -61,17 +63,19 @@ export const HTML_LINK_REPORTER_TAG = `<script>(() => {
       link.setAttribute("target", "_blank");
     };
     const asItLeaves = (current) => {
-      if (current === event && (event.cancelBubble || event.currentTarget === window)) disarm();
+      const ends = event.currentTarget === window && event.eventPhase !== event.CAPTURING_PHASE;
+      if (current === event && (event.cancelBubble || ends)) disarm();
     };
-    path.forEach((node) => node.addEventListener("click", asItLeaves));
+    const phases = [true, false];
+    path.forEach((node) => phases.forEach((capture) => node.addEventListener("click", asItLeaves, capture)));
     const stopAtOnce = event.stopImmediatePropagation;
     event.stopImmediatePropagation = () => {
       stopAtOnce.call(event);
-      disarm();
-      queueMicrotask(disarm);
+      if (event.isTrusted) queueMicrotask(disarm);
+      else disarm();
     };
     setTimeout(() => {
-      path.forEach((node) => node.removeEventListener("click", asItLeaves));
+      path.forEach((node) => phases.forEach((capture) => node.removeEventListener("click", asItLeaves, capture)));
       if (written !== undefined && link.getAttribute("target") === "_blank") {
         if (written === null) link.removeAttribute("target");
         else link.setAttribute("target", written);

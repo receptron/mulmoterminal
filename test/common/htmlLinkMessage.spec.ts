@@ -87,6 +87,14 @@ describe("the link reporter", () => {
     ["an SVG link written with xlink", `<svg><a xlink:href="${HREF}"><text id="target">x</text></a></svg>`],
     ["a link whose click a row above it stops", `<div onclick="event.stopPropagation()">${LINK}</div>`],
     ["a link whose click a row above it stops the old way", `<div onclick="event.cancelBubble = true">${LINK}</div>`],
+    [
+      "a link in a dialog that stops clicks on their way in",
+      `<div id="d">${LINK}</div><script>d.addEventListener("click", (e) => e.stopPropagation(), true)</script>`,
+    ],
+    [
+      "a link in a dialog that stops them the old way",
+      `<div id="d">${LINK}</div><script>d.addEventListener("click", (e) => { e.cancelBubble = true; }, true)</script>`,
+    ],
     ["a link whose own handler stops the click at once", `<a id="target" href="${HREF}" onclick="event.stopImmediatePropagation()">x</a>`],
     ["a link whose handler clicks something else", `${LINK}<b id="b">b</b><script>target.onclick = () => b.click()</script>`],
     [

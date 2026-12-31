@@ -176,7 +176,8 @@ Neither frame has `allow-popups`, so a page cannot open a tab itself. On the Can
 that serve a presentHtml page (`/artifacts/html`, `/htmlfile`) append a script that posts a clicked
 http(s) link to the card, and the card opens it (#4415, `common/htmlLinkMessage.ts`). The script
 takes no click until the card has answered it, so a card that opens no links leaves them as they were. The page runs its
-own scripts and can post the same message, so the card opens nothing without a user's gesture. The
+own scripts and can post the same message, so the card opens nothing unless the user has just acted, in
+the page or elsewhere in the app. The
 Files pane takes no message at all from an HTML page (#2269), so its route appends no script.
 
 ## An HTML page, an image, a PDF or media in the pane serves bytes, so it takes the raw route's base

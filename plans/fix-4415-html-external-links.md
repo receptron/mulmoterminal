@@ -23,7 +23,7 @@ where a site that refuses framing replaces the page with an error.
 - `server/backends/plugins/html.ts`: the two presentHtml mounts append the script after the page's
   bytes, which are streamed unchanged.
 - `src/components/presentHtmlView.ts`: the card listens to its own frame and opens the link when the
-  user has just acted.
+  user has just acted. The browser says that they did, not what they acted on.
 
 ## Left out
 - The Files pane's HTML preview, which takes no message from an HTML page on purpose (#2269).

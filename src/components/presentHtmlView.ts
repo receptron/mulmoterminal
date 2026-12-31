@@ -4,9 +4,10 @@ import { defineComponent, h, markRaw, onBeforeUnmount, onMounted, shallowRef, ty
 import { HTML_LINK_FROM_HOST, htmlLinkMessage } from "../../common/htmlLinkMessage";
 import { listenToPreviewFrame } from "../utils/sharedAppPreviewChannel";
 
-// The page's own scripts can post a link too, so without a user's gesture nothing opens — the popup
-// blocker says the same, but a user may have turned it off for this site. A browser that cannot tell
-// is not answered, and the page keeps its links.
+// The page's own scripts can post a link too, so without a recent gesture nothing opens. The gesture
+// may be one anywhere in the app: the browser does not say what it was on. The popup blocker asks for
+// one too, but a user may have turned it off for this site. A browser that cannot tell is not
+// answered, and the page keeps its links.
 const canTellGesture = (): boolean => "userActivation" in navigator;
 
 const answerPage = (data: unknown, page: Window | null): void => {
