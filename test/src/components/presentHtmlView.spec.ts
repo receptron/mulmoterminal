@@ -55,7 +55,8 @@ describe("withHtmlLinks", () => {
     expect(card.text()).toBe("page slot");
   });
 
-  it("answers its page's hello", () => {
+  it("answers its page's hello, before the user has done anything", () => {
+    setNavigator({ userActivation: { isActive: false } });
     expect(answersTo(HELLO)).toEqual([[{ source: HTML_LINK_FROM_HOST }, "*"]]);
     expect(open).not.toHaveBeenCalled();
   });

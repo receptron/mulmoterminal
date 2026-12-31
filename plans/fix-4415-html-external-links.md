@@ -13,7 +13,8 @@ where a site that refuses framing replaces the page with an error.
   target, and lets the page open tabs with no click when the popup blocker is off.
 
 ## Fix
-- `common/htmlLinkMessage.ts`: the script that posts a clicked http(s) link, and the reader that
+- `common/htmlLinkMessage.ts`: the script that posts a clicked link written with `http://` or
+  `https://`, and the reader that
   accepts only an http(s) URL. The script takes a click only after the card has answered its `hello`,
   so under a card from an older version a link keeps the browser's default; and the link is a
   `_blank` one as the click leaves the page's handlers, which this frame cannot open, so the script

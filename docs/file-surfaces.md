@@ -174,7 +174,7 @@ defensible; neither is a refactor.
 
 Neither frame has `allow-popups`, so a page cannot open a tab itself. On the Canvas, the two routes
 that serve a presentHtml page (`/artifacts/html`, `/htmlfile`) append a script that posts a clicked
-http(s) link to the card, and the card opens it (#4415, `common/htmlLinkMessage.ts`). The script
+`http://` or `https://` link to the card, and the card opens it (#4415, `common/htmlLinkMessage.ts`). The script
 takes no click until the card has answered it, so a card that opens no links leaves them as they were. The page runs its
 own scripts and can post the same message, so the card opens nothing unless the user has just acted, in
 the page or elsewhere in the app. The
