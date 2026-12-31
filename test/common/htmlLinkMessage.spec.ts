@@ -104,6 +104,36 @@ describe("the link reporter", () => {
     expect(page.posted()).toEqual([HELLO]);
   });
 
+  it("leaves a link to a handler the page added after an earlier click", async () => {
+    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`);
+    click(page.window);
+    page.window.addEventListener("click", (event) => event.preventDefault());
+    click(page.window);
+    expect(page.posted()).toEqual([HELLO, OPEN]);
+  });
+
+  it("works in a page whose own names hide the browser's", async () => {
+    const names = "const parent = document.body, Element = null, addEventListener = null, removeEventListener = null, host = null;";
+    const page = await framedPage(`<a id="target" href="${HREF}">x</a><script>${names}</script>`);
+    expect(click(page.window)).toBe(false);
+    expect(page.posted()).toEqual([HELLO, OPEN]);
+  });
+
+  it("reaches the host from a page that replaced window.parent", async () => {
+    const { window } = new JSDOM("<iframe></iframe>", { runScripts: "dangerously" });
+    const heard: unknown[] = [];
+    window.addEventListener("message", (event) => heard.push(event.data));
+    const frame = window.document.querySelector("iframe");
+    frame?.contentWindow?.document.write(`<script>var parent = document.body;</script>${HTML_LINK_REPORTER_TAG}`);
+    await vi.waitFor(() => expect(heard).toEqual([HELLO]));
+  });
+
+  it("leaves the page's last element last", async () => {
+    const page = await framedPage("<!doctype html><html><body><main>x</main></body></html>");
+    expect(page.window.document.body.lastElementChild?.tagName).toBe("MAIN");
+    expect(page.window.document.querySelector("script")).toBeNull();
+  });
+
   it("hands over each click once", async () => {
     const page = await framedPage(`<a id="target" href="${HREF}">x</a>`);
     click(page.window);

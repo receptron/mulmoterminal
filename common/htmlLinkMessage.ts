@@ -25,27 +25,32 @@ export const htmlLinkMessage = (data: unknown): HtmlLinkMessage | null => {
  *  machine showing this one's page) opens nothing, and the link must stay the browser's there.
  *
  *  The deciding listener is moved to the end of the window's list on every click, so it runs after
- *  the page's own handlers whenever they were added, and a link the page handles stays the page's. */
+ *  the page's own handlers whenever they were added, and a link the page handles stays the page's.
+ *
+ *  It shares the page's globals and its body. The element removes itself, or `:last-child` would match
+ *  it; and names are read off `window`, since a page's `const parent` hides the bare one. A page's
+ *  `var parent` replaces `window.parent` too, and `top` is the one that cannot be replaced. */
 export const HTML_LINK_REPORTER_TAG = `<script>(() => {
-  if (parent === window) return;
-  const host = parent;
+  document.currentScript?.remove();
+  const host = [window.parent, window.top].find((candidate) => typeof candidate?.postMessage === "function");
+  if (host === window) return;
   const post = (message) => host.postMessage({ ...message, source: ${JSON.stringify(HTML_LINK_FROM_FRAME)} }, "*");
   let answered = false;
   const decide = (event) => {
     if (!answered || event.defaultPrevented) return;
-    const link = event.composedPath().find((node) => node instanceof Element && node.matches("a, area"));
+    const link = event.composedPath().find((node) => typeof node.matches === "function" && node.matches("a, area"));
     const written = link ? link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") : null;
     const href = (written ?? "").trim();
     if (!${EXTERNAL_HREF}.test(href)) return;
     event.preventDefault();
     post({ kind: "open", href });
   };
-  addEventListener("message", (event) => {
+  window.addEventListener("message", (event) => {
     if (event.source === host && event.data?.source === ${JSON.stringify(HTML_LINK_FROM_HOST)}) answered = true;
   });
-  addEventListener("click", () => {
-    removeEventListener("click", decide);
-    addEventListener("click", decide);
+  window.addEventListener("click", () => {
+    window.removeEventListener("click", decide);
+    window.addEventListener("click", decide);
   }, true);
   post({ kind: "hello" });
 })();</script>`;

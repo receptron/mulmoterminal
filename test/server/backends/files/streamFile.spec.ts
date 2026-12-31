@@ -39,6 +39,8 @@ function fakeRes(headersSent: boolean) {
 const SETTLE_TIMEOUT_MS = 3000;
 const LARGER_THAN_A_STREAM_BUFFER_BYTES = 4 * 1024 * 1024;
 const CLOSED_HANDLE_FD = -1;
+// With and without text to send after the file.
+const TAILS = [undefined, "<tail>"];
 
 describe("streamFileToResponse", () => {
   it("serves an existing file", async () => {
@@ -68,18 +70,18 @@ describe("streamFileToResponse", () => {
 
   // Regression (#744): the read stream errored with no handler → uncaughtException and a
   // hung request. A file that can't be opened must now yield a clean 500.
-  it("responds 500 when the file can't be read and nothing was sent yet", async () => {
+  it.each(TAILS)("responds 500 when the file can't be read and nothing was sent yet (tail %s)", async (tail) => {
     const { res, status, json, destroy, removeHeader } = fakeRes(false);
-    streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res);
+    streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res, undefined, undefined, tail);
     await vi.waitFor(() => expect(status).toHaveBeenCalledWith(500), { timeout: SETTLE_TIMEOUT_MS });
     expect(json).toHaveBeenCalledWith({ error: "failed to read file" });
     expect(removeHeader).toHaveBeenCalledWith("Content-Disposition");
     expect(destroy).not.toHaveBeenCalled();
   });
 
-  it("destroys the connection when the stream errors after headers were sent", async () => {
+  it.each(TAILS)("destroys the connection when the stream errors after headers were sent (tail %s)", async (tail) => {
     const { res, status, destroy } = fakeRes(true);
-    streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res);
+    streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res, undefined, undefined, tail);
     await vi.waitFor(() => expect(destroy).toHaveBeenCalled(), { timeout: SETTLE_TIMEOUT_MS });
     expect(status).not.toHaveBeenCalled();
   });
@@ -102,7 +104,7 @@ describe("streamFileToResponse", () => {
   });
 
   // The Files pane's Download asks for the status and drops the body, on every save.
-  it("closes the file when the client leaves before the end", async () => {
+  it.each(TAILS)("closes the file when the client leaves before the end (tail %s)", async (tail) => {
     const file = path.join(makeTempDir("mt-stream-left-"), "big.bin");
     writeFileSync(file, Buffer.alloc(LARGER_THAN_A_STREAM_BUFFER_BYTES));
     const fd = openSync(file, "r");
@@ -116,7 +118,7 @@ describe("streamFileToResponse", () => {
       }
     };
     const { res, stream } = fakeRes(false);
-    streamFileToResponse(file, res, undefined, fd);
+    streamFileToResponse(file, res, undefined, fd, tail);
     await untilTrue(() => stream.writableLength > 0 || stream.readableLength > 0, "the first bytes", SETTLE_TIMEOUT_MS);
     expect(stillOpen()).toBe(true);
     stream.destroy();
@@ -128,7 +130,7 @@ describe("streamFileToResponse", () => {
 describe("streamHandleToResponse", () => {
   // A client gone while the page was being opened: its `close` has already fired, so only the
   // response's own state can say so, and the handle must still be closed.
-  it("closes the handle when the response was already closed", async () => {
+  it.each(TAILS)("closes the handle when the response was already closed (tail %s)", async (tail) => {
     const dir = makeTempDir("mt-stream-handle-");
     const file = path.join(dir, "page.html");
     // Larger than a read stream's buffer, so reading to the end cannot be what closes it.
@@ -139,7 +141,7 @@ describe("streamHandleToResponse", () => {
     const gone = new Promise((resolve) => stream.once("close", resolve));
     stream.destroy();
     await gone;
-    streamHandleToResponse(handle, res);
+    streamHandleToResponse(handle, res, tail);
     // A closed FileHandle reports its descriptor as -1.
     await untilTrue(() => handle.fd === CLOSED_HANDLE_FD, "the handle closing", SETTLE_TIMEOUT_MS);
     expect(handle.fd).toBe(CLOSED_HANDLE_FD);
