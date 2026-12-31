@@ -20,25 +20,31 @@
 // The parent folders a write creates are made one level at a time and checked after each
 // (verifiedMkdir.ts): a swap can leave one empty folder outside, and the write then stops.
 //
-// write, unlink and writeIf on one file wait for each other, so writeIf's compare and its write are one
-// step among them. A reader never waits: a write is a rename, so it sees the old bytes or the new ones.
-// Another process, and code of this server that writes without these ops, are not held off.
+// Every write, unlink and writeIf of these ops takes one queue, whatever file and root it is for, so
+// writeIf's compare and its write are one step among them. A queue per file would have to know which
+// names are one file, and the disk decides that: letter case and Unicode folding differ by volume, a
+// link on the way can be removed by an unlink, and one root can lie inside another. Readers do not
+// wait, and one whose file is replaced while it reads can fail as if the file were missing. Another
+// process, and code of this server that writes without these ops, are not held off.
 //
 // `rootFor` is invoked PER OPERATION rather than captured: the workspace is injected
 // at boot, after these ops are already bound into the plugin registry's closures.
 import fs from "fs/promises";
+import { createHash } from "node:crypto";
 import { realpathSync, type Stats } from "node:fs";
 import path from "path";
-import { WriteConflictError, type FileOps } from "gui-chat-protocol";
+import { WriteConflictError, type FileOps, type WriteExpectation } from "gui-chat-protocol";
 import { openVerifiedWithinScope, realpathIfPresent, resolveExistingWithinRoot, writeFileVerifiedInScope, type VerifiedScope } from "@mulmoclaude/core/files";
 import { isWithin } from "../../infra/fs/path-within.js";
 import { realContainedWithin } from "../../files/pathContainment.js";
 import { makeFoldersVerified } from "../../files/verifiedMkdir.js";
 import { hasErrnoCode } from "../../errors.js";
 import { serializeBy } from "../sharedApp/serialize.js";
-import { fileLockKey, meetsExpectation, sha256Hex, type StoredFile } from "./writeExpectation.js";
 
 const MAX_SYMLINK_DEPTH = 40;
+
+/** The `serializeBy` key every change made through these ops waits on. */
+export const FILE_CHANGES_QUEUE = "file-ops:changes";
 
 async function readlinkOrNull(p: string): Promise<string | null> {
   try {
@@ -94,11 +100,22 @@ async function lstatIfPresent(abs: string): Promise<Stats | null> {
   }
 }
 
-async function storedFile({ root, abs, realAbs }: ContainedPlace): Promise<StoredFile> {
-  const stats = await lstatIfPresent(realAbs);
-  if (stats === null) return { kind: "absent" };
-  const bytes = stats.isFile() ? await readVerifiedFile(root, abs) : null;
-  return bytes === null ? { kind: "unreadable" } : { kind: "bytes", bytes };
+const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+const isDenied = (error: unknown): boolean => hasErrnoCode(error) && (error.code === "EACCES" || error.code === "EPERM");
+
+/** Whether what stands at `abs` is what a writeIf expects. A link there is not followed: its target can
+ *  carry a name the caller would have refused (a dataset's file landing in a description), so it
+ *  counts, like a folder or a file that cannot be read, as something else than expected. */
+async function standsAsExpected(root: string, abs: string, expect: WriteExpectation): Promise<boolean> {
+  const stats = await lstatIfPresent(abs);
+  if (expect === "absent") return stats === null;
+  if (!stats?.isFile()) return false;
+  const bytes = await readVerifiedFile(root, abs).catch((error: unknown) => {
+    if (isDenied(error)) return null;
+    throw error;
+  });
+  return bytes !== null && sha256Hex(bytes) === expect.sha256;
 }
 
 /** Write to `realAbs`, the real place the check found, so a link is written THROUGH (its target is
@@ -140,31 +157,22 @@ function metadataOps(containedPaths: ContainedPaths, escapedVia: (rel: string) =
 }
 
 /** `rel` checked, as the path it was asked by and as the real place it lands (links followed). */
-type ContainedPlace = { root: string; abs: string; realRoot: string; realAbs: string };
-type ContainedPaths = (rel: string) => Promise<ContainedPlace>;
+type ContainedPaths = (rel: string) => Promise<{ root: string; abs: string; realRoot: string; realAbs: string }>;
 
 type WriteContents = (rel: string, content: string | Uint8Array) => Promise<void>;
 type ChangingOps = Pick<FileOps, "write" | "unlink"> & Required<Pick<FileOps, "writeIf">>;
 
-/** The operations that change a file, each waiting for the ones before it on the same file. */
+const inTurn = <T>(run: () => Promise<T>): Promise<T> => serializeBy(FILE_CHANGES_QUEUE, run);
+
 function changingOps(containedPaths: ContainedPaths, writeContents: WriteContents): ChangingOps {
-  const lockKeyOf = async (rel: string): Promise<string> => fileLockKey((await containedPaths(rel)).realAbs);
-
-  // The key is asked again once it is this call's turn: a link changed while it waited names another
-  // file, whose own operations it has not waited for.
-  const inTurn = async <T>(rel: string, run: () => Promise<T>): Promise<T> => {
-    const key = await lockKeyOf(rel);
-    const turn = await serializeBy(key, async () => ((await lockKeyOf(rel)) === key ? { value: await run() } : null));
-    return turn === null ? inTurn(rel, run) : turn.value;
-  };
-
   return {
-    write: (rel, content) => inTurn(rel, () => writeContents(rel, content)),
-    unlink: (rel) => inTurn(rel, async () => fs.rm((await containedPaths(rel)).abs, { force: true })),
+    write: (rel, content) => inTurn(() => writeContents(rel, content)),
+    unlink: (rel) => inTurn(async () => fs.rm((await containedPaths(rel)).abs, { force: true })),
     writeIf: async (rel, content, expect) => {
       const bytes = Buffer.from(content);
-      return inTurn(rel, async () => {
-        if (!meetsExpectation(await storedFile(await containedPaths(rel)), expect)) throw new WriteConflictError(rel);
+      return inTurn(async () => {
+        const { root, abs } = await containedPaths(rel);
+        if (!(await standsAsExpected(root, abs, expect))) throw new WriteConflictError(rel);
         await writeContents(rel, bytes);
         return { sha256: sha256Hex(bytes) };
       });
