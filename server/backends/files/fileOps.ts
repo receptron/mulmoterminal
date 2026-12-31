@@ -20,16 +20,23 @@
 // The parent folders a write creates are made one level at a time and checked after each
 // (verifiedMkdir.ts): a swap can leave one empty folder outside, and the write then stops.
 //
+// write, unlink and writeIf on one file wait for each other, so writeIf's compare and its write are one
+// step among them. A reader never waits: a write is a rename, so it sees the old bytes or the new ones.
+// Another process, and code of this server that writes without these ops, are not held off.
+//
 // `rootFor` is invoked PER OPERATION rather than captured: the workspace is injected
 // at boot, after these ops are already bound into the plugin registry's closures.
 import fs from "fs/promises";
-import { realpathSync } from "node:fs";
+import { realpathSync, type Stats } from "node:fs";
 import path from "path";
-import type { FileOps } from "gui-chat-protocol";
+import { WriteConflictError, type FileOps } from "gui-chat-protocol";
 import { openVerifiedWithinScope, realpathIfPresent, resolveExistingWithinRoot, writeFileVerifiedInScope, type VerifiedScope } from "@mulmoclaude/core/files";
 import { isWithin } from "../../infra/fs/path-within.js";
 import { realContainedWithin } from "../../files/pathContainment.js";
 import { makeFoldersVerified } from "../../files/verifiedMkdir.js";
+import { hasErrnoCode } from "../../errors.js";
+import { serializeBy } from "../sharedApp/serialize.js";
+import { fileLockKey, meetsExpectation, sha256Hex, type StoredFile } from "./writeExpectation.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -78,6 +85,22 @@ async function readVerifiedFile(root: string, abs: string): Promise<Buffer | nul
   }
 }
 
+async function lstatIfPresent(abs: string): Promise<Stats | null> {
+  try {
+    return await fs.lstat(abs);
+  } catch (error) {
+    if (hasErrnoCode(error) && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function storedFile({ root, abs, realAbs }: ContainedPlace): Promise<StoredFile> {
+  const stats = await lstatIfPresent(realAbs);
+  if (stats === null) return { kind: "absent" };
+  const bytes = stats.isFile() ? await readVerifiedFile(root, abs) : null;
+  return bytes === null ? { kind: "unreadable" } : { kind: "bytes", bytes };
+}
+
 /** Write to `realAbs`, the real place the check found, so a link is written THROUGH (its target is
  *  replaced or created) rather than replaced itself. False when its folder is not in the root now. */
 async function writeVerifiedFile(realRoot: string, realAbs: string, content: string | Uint8Array): Promise<boolean> {
@@ -117,7 +140,37 @@ function metadataOps(containedPaths: ContainedPaths, escapedVia: (rel: string) =
 }
 
 /** `rel` checked, as the path it was asked by and as the real place it lands (links followed). */
-type ContainedPaths = (rel: string) => Promise<{ abs: string; realRoot: string; realAbs: string }>;
+type ContainedPlace = { root: string; abs: string; realRoot: string; realAbs: string };
+type ContainedPaths = (rel: string) => Promise<ContainedPlace>;
+
+type WriteContents = (rel: string, content: string | Uint8Array) => Promise<void>;
+type ChangingOps = Pick<FileOps, "write" | "unlink"> & Required<Pick<FileOps, "writeIf">>;
+
+/** The operations that change a file, each waiting for the ones before it on the same file. */
+function changingOps(containedPaths: ContainedPaths, writeContents: WriteContents): ChangingOps {
+  const lockKeyOf = async (rel: string): Promise<string> => fileLockKey((await containedPaths(rel)).realAbs);
+
+  // The key is asked again once it is this call's turn: a link changed while it waited names another
+  // file, whose own operations it has not waited for.
+  const inTurn = async <T>(rel: string, run: () => Promise<T>): Promise<T> => {
+    const key = await lockKeyOf(rel);
+    const turn = await serializeBy(key, async () => ((await lockKeyOf(rel)) === key ? { value: await run() } : null));
+    return turn === null ? inTurn(rel, run) : turn.value;
+  };
+
+  return {
+    write: (rel, content) => inTurn(rel, () => writeContents(rel, content)),
+    unlink: (rel) => inTurn(rel, async () => fs.rm((await containedPaths(rel)).abs, { force: true })),
+    writeIf: async (rel, content, expect) => {
+      const bytes = Buffer.from(content);
+      return inTurn(rel, async () => {
+        if (!meetsExpectation(await storedFile(await containedPaths(rel)), expect)) throw new WriteConflictError(rel);
+        await writeContents(rel, bytes);
+        return { sha256: sha256Hex(bytes) };
+      });
+    },
+  };
+}
 
 export function createFileOps(rootFor: () => string, label: string): FileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
@@ -135,7 +188,7 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     const { root, abs } = lexicalAbs(rel);
     const [realRoot, realAbs] = await Promise.all([realpathAllowingMissing(root), realpathAllowingMissing(abs)]);
     if (!isWithin(realRoot, realAbs)) throw escapedVia(rel);
-    return { abs, realRoot, realAbs };
+    return { root, abs, realRoot, realAbs };
   };
 
   const safeAbs = async (rel: string): Promise<string> => (await containedPaths(rel)).abs;
@@ -160,9 +213,7 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     async readBytes(rel) {
       return new Uint8Array(await readVerified(rel));
     },
-    async write(rel, content) {
-      await writeVerified(rel, content);
-    },
+    ...changingOps(containedPaths, writeVerified),
     ...metadataOps(containedPaths, escapedVia),
     async exists(rel) {
       // safeAbs runs before the try so an escaping path still throws — the catch is
@@ -174,9 +225,6 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       } catch {
         return false;
       }
-    },
-    async unlink(rel) {
-      await fs.rm(await safeAbs(rel), { force: true });
     },
   };
 }
