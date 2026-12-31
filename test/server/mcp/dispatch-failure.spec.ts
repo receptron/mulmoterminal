@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach, vi } from "vitest";
 import path from "node:path";
-import { MAX_REASON_CHARS, dispatchFailure, refusalReason } from "../../../server/mcp/dispatch-failure.js";
+import { MAX_REASON_CHARS, MAX_TOLD_CHARS, dispatchFailure, refusalReason } from "../../../server/mcp/dispatch-failure.js";
 import { buildGuiMcpServer } from "../../../server/mcp/broker.js";
 import { initArtifactsBackend } from "../../../server/backends/plugins/artifacts.js";
 import type { GuiCallRecorder } from "../../../server/mcp/gui-call-history.js";
@@ -25,6 +25,9 @@ describe("refusalReason", () => {
     const cut = refusalReason({ error: `${longest}y` });
     expect(cut).toHaveLength(MAX_REASON_CHARS);
     expect(cut).toMatch(/^x+\n… \(truncated\)$/);
+    const astral = "\u{1F600}".repeat(MAX_REASON_CHARS);
+    expect(refusalReason({ error: astral })).toBe(astral);
+    expect(refusalReason({ error: `${astral}y` })).toMatch(/^\u{1F600}+\n… \(truncated\)$/u);
   });
 });
 
@@ -37,7 +40,8 @@ describe("dispatchFailure", () => {
 
 describe("a refused tool call, as the agent receives it", () => {
   const SESSION = "11111111-1111-4111-8111-111111111111";
-  const workspace = path.resolve("/ws");
+  // Long enough that writing it into a reason full of artifact paths outgrows the limit.
+  const workspace = path.resolve("/ws", "a-folder-of-the-user", "a-project-in-it");
   afterEach(() => vi.unstubAllGlobals());
 
   const refusedWith = async (tool: string, status: number, body: unknown, history: GuiCallRecorder | null = null): Promise<string> => {
@@ -67,8 +71,35 @@ describe("a refused tool call, as the agent receives it", () => {
     );
   });
 
-  it("falls back to the status when the answer is not a reason", async () => {
-    const message = await refusedWith("presentHtml", 500, "<html>");
-    expect(message).toMatch(/responded 500$/);
+  it("stays short when the paths it names are written out, and keeps the line about artifacts/", async () => {
+    const error = "artifacts/a ".repeat(MAX_REASON_CHARS);
+    const chart = await refusedWith("presentChart", 400, { error });
+    expect(chart.slice(chart.indexOf("400: ") + "400: ".length).length).toBeLessThanOrEqual(MAX_TOLD_CHARS);
+    expect(chart).toMatch(/\(truncated\)$/);
+    expect(await refusedWith("presentSpreadsheet", 400, { error })).toContain(`\`artifacts/\` is \`${path.join(workspace, "artifacts")}`);
+  });
+
+  const page = (): Response => new Response("<!DOCTYPE html><p>Bad Gateway", { status: 502 });
+  const brokenOff = (): Response => {
+    const chunks = [new TextEncoder().encode('{"error":"half')];
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => {
+        const chunk = chunks.shift();
+        if (chunk) controller.enqueue(chunk);
+        else controller.error(new Error("connection lost"));
+      },
+    });
+    return new Response(body, { status: 502 });
+  };
+  it.each([
+    ["is a page", page],
+    ["breaks off", brokenOff],
+  ])("falls back to the status when the answer %s", async (_label, answer) => {
+    const ends: unknown[] = [];
+    const history: GuiCallRecorder = { start: () => {}, end: (call) => void ends.push([call.status, call.toolOutput]) };
+    vi.stubGlobal("fetch", async () => answer());
+    const failure = await callTool(buildGuiMcpServer(SESSION, "http://127.0.0.1:1", { history }), "presentHtml", {}).catch(String);
+    expect(failure).toMatch(/responded 502$/);
+    expect(ends).toEqual([["failed", expect.stringMatching(/responded 502$/)]]);
   });
 });
