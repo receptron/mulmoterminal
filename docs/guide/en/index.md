@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **18.1.0 is out.** A flame shows how hard each session works, and a stove above the list has one burner per project. [Setup guide](v18.1.0.html) · 18.0.0: a Codex cell shows the name of its conversation ([guide](v18.0.0.html))
+> **18.2.0 is out.** A link in an HTML page on the Canvas opens in a new tab, and 3D models get sound effects and an underwater look. [Setup guide](v18.2.0.html) · 18.1.0: a flame shows how hard each session works, with one burner per project ([guide](v18.1.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 

@@ -4,6 +4,23 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@18.2.0 — 2026-12-31
+
+> **Setup guide:** [18.2.0 — Links in an HTML page open in a new tab, and 3D models get sound and an underwater look](https://receptron.github.io/mulmoterminal/guide/en/v18.2.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.2.0.html))
+
+A link to another site in an HTML page on the Canvas now opens (#4415), and three packages the app is built on are raised. Nothing has to be configured.
+
+### Features
+
+- [#4417](https://github.com/receptron/mulmoterminal/pull/4417) — a clicked `http://` or `https://` link in a page shown by `presentHtml` opens in a new browser tab, and the page stays on the Canvas (#4415). Before, `target="_blank"` did nothing and a plain link replaced the page, often with an error. The sandbox is not loosened: a script the server appends to the page reports the click, and the card opens the link only from its own frame and only right after a user's gesture. A link the page handles itself, an anchor and a click with a modifier key are left to the page and the browser. Not covered: a page opened in a tab of its own, and the HTML preview in Files. A page on a remote host that is within about 2.4 KB of the 8 MiB forwarding limit is now refused.
+- [#4416](https://github.com/receptron/mulmoterminal/pull/4416) — `@gui-chat-plugin/shapescript` 8.91 to 8.106: short synthesized sound effects, by time or on a physics impact; underwater fog and the view up through the surface; directional waves; a painterly post effect; cloth that tears and burns; reusable effects with their own lights, volumes and clock, placed at a recorded collision; and more ways to move particles. No export of the main entry was removed.
+- [#4414](https://github.com/receptron/mulmoterminal/pull/4414) — `@gui-chat-plugin/spreadsheet` 6.2.1 to 6.3.0, with some 50 new functions (`ABC.CLASS`, `GINI`, `HHI`, `ETS.AUTO`, `ARIMA.AUTO`, `DID`, `CONTROL.CHART`, `TREE`, `GRAPH.MAXFLOW` and others). `presentSpreadsheet` also takes a `data` argument for descriptions kept beside data files, and the absolute paths agents are told work there (#4413): `list` and `show` work, while `import` is still refused, since this host has no conditional write (`FileOps.writeIf`).
+
+### Internal
+
+- [#4418](https://github.com/receptron/mulmoterminal/pull/4418) — `@mulmoclaude/core` 7.17 to 7.18: the help the agent reads lists the functions of spreadsheet 6.3.0.
+- [#4412](https://github.com/receptron/mulmoterminal/pull/4412) — `gui-chat-protocol` 2.3.1 to 2.4.0, which only adds optional members.
+
 ## mulmoterminal@18.1.0 — 2026-12-30
 
 > **Setup guide:** [18.1.0 — See which session is working hardest, and one burner per project](https://receptron.github.io/mulmoterminal/guide/en/v18.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.1.0.html))
