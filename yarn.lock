@@ -2095,21 +2095,21 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.17.0":
-  version "7.17.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.17.0.tgz#f2457ce0f62a00195b90eb436998e2bbc8bfe342"
-  integrity sha512-9ljibBGZiqFISpc++jjAqkEjPBnnKzKlvuAFjW2An/Y8Mu3BGoH7KV647+gLuqy6xYiwkUIiwOs9fz1fd1Knlw==
+"@mulmoclaude/core@^7.18.0":
+  version "7.18.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.18.0.tgz#32d87b2ee3eaa9a5c4eb3844eec40b5f03abca98"
+  integrity sha512-hoY3pwN+QweT1Tirlf1UvBkGZMIKskuMiuCZzMEivFEBlxk3LWjjxe1cYYN0gh9YK8xs7Ahsj6dUsLLjbUsW9A==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.2"
     "@gui-chat-plugin/common" "^0.1.0"
     "@mulmoclaude/common" "^1.6.1"
-    "@mulmoclaude/markdown-utils" "^4.3.0"
+    "@mulmoclaude/markdown-utils" "^4.3.1"
     "@receptron/task-scheduler" "^2.0.0"
     dompurify "^3.5.2"
     fast-xml-parser "^5.12.2"
     google-auth-library "^11.4.1"
     iconv-lite "^0.7.3"
-    js-yaml "^5.6.1"
+    js-yaml "^5.6.2"
     zod "^4.6.7"
 
 "@mulmoclaude/form-plugin@^2.3.0":
@@ -5674,7 +5674,7 @@ js-tiktoken@^1.0.21:
   dependencies:
     base64-js "^1.5.1"
 
-js-yaml@^5.4.1, js-yaml@^5.5.1, js-yaml@^5.6.1:
+js-yaml@^5.4.1, js-yaml@^5.5.1, js-yaml@^5.6.1, js-yaml@^5.6.2:
   version "5.6.2"
   resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.6.2.tgz#eb10649a999799cf8564de745dbf0e15165c8bda"
   integrity sha512-sdRI1lX9CcF2TGbGBgpzy7A4+IBwOKVtasPmXuU/L/vrW2IJABgSUpsZu0+N1OoSSsIgarWLaFCR7VvqQv2/5w==
