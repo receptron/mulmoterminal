@@ -1,9 +1,10 @@
-// How a plugin tool route reports a failure.
+// How a route the host answers itself reports a failure it can explain.
 //
-// Always as HTTP 200 carrying a `message`, never as a status the client can read as an
-// error: the GUI MCP broker's postJson REJECTS a non-2xx, and that reaches the agent as a
-// THROWN tool call — something it can neither read nor act on. A failure narrated instead
-// stays in the conversation, so the agent sees what went wrong and can try something else.
+// As HTTP 200 carrying a `message`, not as a status the client reads as an error: the call is then a
+// completed one whose text the agent reads and can act on. A non-2xx is a FAILED call: the GUI MCP
+// broker throws it, with the body's `{ error }` as the reason (server/mcp/dispatch-failure.ts), and
+// the call history records it as failed. That is what the catch-all for plugins answers when a
+// plugin refuses its arguments; it is not a case to turn into a 200.
 //
 // Each route keeps its own wording, since that sentence is what the agent reads; only the
 // rule for reading an upstream router's error is shared, and it lives here because it is the
