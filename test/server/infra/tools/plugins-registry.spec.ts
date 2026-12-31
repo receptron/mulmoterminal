@@ -64,6 +64,34 @@ describe("POST /api/plugin/:toolName dispatch", () => {
     expect(await res.json()).toEqual({ error: "path must be a .json file under artifacts/spreadsheets/" });
   });
 
+  // data.import writes its description with the artifacts area's writeIf, and is refused without one.
+  describe("presentSpreadsheet's datasets", () => {
+    let workspace = "";
+    beforeAll(() => {
+      workspace = fs.mkdtempSync(path.join(os.tmpdir(), "mt-dataset-"));
+      initArtifactsBackend({ workspace });
+      fs.mkdirSync(path.join(workspace, "artifacts"));
+      fs.writeFileSync(path.join(workspace, "artifacts/sales.csv"), "month,amount\n2026-01,120\n2026-02,95\n");
+    });
+    afterAll(() => fs.rmSync(workspace, { recursive: true, force: true }));
+
+    const ask = async (data: Record<string, unknown>): Promise<{ status: number; text: string }> => {
+      const res = await request("/api/plugin/presentSpreadsheet", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Sales", data }),
+      });
+      return { status: res.status, text: await res.text() };
+    };
+
+    it("imports a CSV, keeps its description beside the copy, and lists it", async () => {
+      expect(await ask({ import: "artifacts/sales.csv" })).toMatchObject({ status: 200 });
+      const kept = fs.readdirSync(path.join(workspace, "artifacts/data"), { recursive: true }).map(String);
+      expect(kept.filter((name) => name.endsWith(".gcmeta.json"))).toHaveLength(1);
+      expect(await ask({ list: "artifacts/data" })).toEqual({ status: 200, text: expect.stringContaining("sales") });
+    });
+  });
+
   // presentBrep end to end on this route: the package builds the model with the OpenCascade
   // kernel in this process and saves it through `files.artifacts`.
   describe("presentBrep", () => {

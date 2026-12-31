@@ -20,18 +20,31 @@
 // The parent folders a write creates are made one level at a time and checked after each
 // (verifiedMkdir.ts): a swap can leave one empty folder outside, and the write then stops.
 //
+// Every write, unlink and writeIf of these ops takes one queue, whatever file and root it is for, so
+// writeIf's compare and its write are one step among them. A queue per file would have to know which
+// names are one file, and the disk decides that: letter case and Unicode folding differ by volume, a
+// link on the way can be removed by an unlink, and one root can lie inside another. Readers do not
+// wait, and one whose file is replaced while it reads can fail as if the file were missing. Another
+// process, and code of this server that writes without these ops, are not held off.
+//
 // `rootFor` is invoked PER OPERATION rather than captured: the workspace is injected
 // at boot, after these ops are already bound into the plugin registry's closures.
 import fs from "fs/promises";
-import { realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { realpathSync, type Stats } from "node:fs";
 import path from "path";
-import type { FileOps } from "gui-chat-protocol";
+import { WriteConflictError, type FileOps, type WriteExpectation } from "gui-chat-protocol";
 import { openVerifiedWithinScope, realpathIfPresent, resolveExistingWithinRoot, writeFileVerifiedInScope, type VerifiedScope } from "@mulmoclaude/core/files";
 import { isWithin } from "../../infra/fs/path-within.js";
 import { realContainedWithin } from "../../files/pathContainment.js";
 import { makeFoldersVerified } from "../../files/verifiedMkdir.js";
+import { hasErrnoCode } from "../../errors.js";
+import { serializeBy } from "../sharedApp/serialize.js";
 
 const MAX_SYMLINK_DEPTH = 40;
+
+/** The `serializeBy` key every change made through these ops waits on. */
+export const FILE_CHANGES_QUEUE = "file-ops:changes";
 
 async function readlinkOrNull(p: string): Promise<string | null> {
   try {
@@ -78,6 +91,33 @@ async function readVerifiedFile(root: string, abs: string): Promise<Buffer | nul
   }
 }
 
+async function lstatIfPresent(abs: string): Promise<Stats | null> {
+  try {
+    return await fs.lstat(abs);
+  } catch (error) {
+    if (hasErrnoCode(error) && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+const isDenied = (error: unknown): boolean => hasErrnoCode(error) && (error.code === "EACCES" || error.code === "EPERM");
+
+/** Whether what stands at `abs` is what a writeIf expects. A link there is not followed: its target can
+ *  carry a name the caller would have refused (a dataset's file landing in a description), so it
+ *  counts, like a folder or a file that cannot be read, as something else than expected. */
+async function standsAsExpected(root: string, abs: string, expect: WriteExpectation): Promise<boolean> {
+  const stats = await lstatIfPresent(abs);
+  if (expect === "absent") return stats === null;
+  if (!stats?.isFile()) return false;
+  const bytes = await readVerifiedFile(root, abs).catch((error: unknown) => {
+    if (isDenied(error)) return null;
+    throw error;
+  });
+  return bytes !== null && sha256Hex(bytes) === expect.sha256;
+}
+
 /** Write to `realAbs`, the real place the check found, so a link is written THROUGH (its target is
  *  replaced or created) rather than replaced itself. False when its folder is not in the root now. */
 async function writeVerifiedFile(realRoot: string, realAbs: string, content: string | Uint8Array): Promise<boolean> {
@@ -117,7 +157,28 @@ function metadataOps(containedPaths: ContainedPaths, escapedVia: (rel: string) =
 }
 
 /** `rel` checked, as the path it was asked by and as the real place it lands (links followed). */
-type ContainedPaths = (rel: string) => Promise<{ abs: string; realRoot: string; realAbs: string }>;
+type ContainedPaths = (rel: string) => Promise<{ root: string; abs: string; realRoot: string; realAbs: string }>;
+
+type WriteContents = (rel: string, content: string | Uint8Array) => Promise<void>;
+type ChangingOps = Pick<FileOps, "write" | "unlink"> & Required<Pick<FileOps, "writeIf">>;
+
+const inTurn = <T>(run: () => Promise<T>): Promise<T> => serializeBy(FILE_CHANGES_QUEUE, run);
+
+function changingOps(containedPaths: ContainedPaths, writeContents: WriteContents): ChangingOps {
+  return {
+    write: (rel, content) => inTurn(() => writeContents(rel, content)),
+    unlink: (rel) => inTurn(async () => fs.rm((await containedPaths(rel)).abs, { force: true })),
+    writeIf: async (rel, content, expect) => {
+      const bytes = Buffer.from(content);
+      return inTurn(async () => {
+        const { root, abs } = await containedPaths(rel);
+        if (!(await standsAsExpected(root, abs, expect))) throw new WriteConflictError(rel);
+        await writeContents(rel, bytes);
+        return { sha256: sha256Hex(bytes) };
+      });
+    },
+  };
+}
 
 export function createFileOps(rootFor: () => string, label: string): FileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
@@ -135,7 +196,7 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     const { root, abs } = lexicalAbs(rel);
     const [realRoot, realAbs] = await Promise.all([realpathAllowingMissing(root), realpathAllowingMissing(abs)]);
     if (!isWithin(realRoot, realAbs)) throw escapedVia(rel);
-    return { abs, realRoot, realAbs };
+    return { root, abs, realRoot, realAbs };
   };
 
   const safeAbs = async (rel: string): Promise<string> => (await containedPaths(rel)).abs;
@@ -160,9 +221,7 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     async readBytes(rel) {
       return new Uint8Array(await readVerified(rel));
     },
-    async write(rel, content) {
-      await writeVerified(rel, content);
-    },
+    ...changingOps(containedPaths, writeVerified),
     ...metadataOps(containedPaths, escapedVia),
     async exists(rel) {
       // safeAbs runs before the try so an escaping path still throws — the catch is
@@ -174,9 +233,6 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       } catch {
         return false;
       }
-    },
-    async unlink(rel) {
-      await fs.rm(await safeAbs(rel), { force: true });
     },
   };
 }
