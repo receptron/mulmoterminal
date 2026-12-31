@@ -85,7 +85,7 @@
     "@google/genai": "^3.12.0",
     "@gui-chat-plugin/brep": "^0.2.0",
     "@gui-chat-plugin/jinglescript": "^1.9.0",
-    "@gui-chat-plugin/shapescript": "^8.91.0",
+    "@gui-chat-plugin/shapescript": "^8.106.0",
     "@gui-chat-plugin/spreadsheet": "^6.3.0",
     "@lezer/highlight": "^1.2.5",
     "@modelcontextprotocol/sdk": "^1.32.3",
