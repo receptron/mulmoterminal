@@ -50,6 +50,25 @@ describe("relativizeSpreadsheetPaths — what it rewrites", () => {
     const args = { export: [{ file: inside("out", "a.csv"), sheet: "S" }, { file: "artifacts/out/b.xlsx" }] };
     expect(relativizeSpreadsheetPaths(args, root)).toEqual({ export: [{ file: "artifacts/out/a.csv", sheet: "S" }, { file: "artifacts/out/b.xlsx" }] });
   });
+
+  it("the file to import as a dataset", () => {
+    expect(relativizeSpreadsheetPaths({ data: { import: inside("uploads", "a.csv") } }, root)).toEqual({ data: { import: "artifacts/uploads/a.csv" } });
+  });
+
+  it("the dataset to show, and nothing else of its reference", () => {
+    const show = { id: inside("id"), path: inside("data", "a.csv"), part: inside("part"), fieldOffset: 3 };
+    expect(relativizeSpreadsheetPaths({ data: { show } }, root)).toEqual({ data: { show: { ...show, path: "artifacts/data/a.csv" } } });
+  });
+
+  it("the folder of datasets to list, and not its cursor", () => {
+    expect(relativizeSpreadsheetPaths({ data: { list: inside("data"), cursor: inside("c") } }, root)).toEqual({
+      data: { list: "artifacts/data", cursor: inside("c") },
+    });
+  });
+
+  it("the artifacts root itself, as the folder to list", () => {
+    expect(relativizeSpreadsheetPaths({ data: { list: ROOT } }, root)).toEqual({ data: { list: "artifacts" } });
+  });
 });
 
 describe("relativizeSpreadsheetPaths — what it leaves alone", () => {
@@ -62,8 +81,9 @@ describe("relativizeSpreadsheetPaths — what it leaves alone", () => {
     expect(relativizeSpreadsheetPaths({ path: OUTSIDE, export: [{ file: OUTSIDE }] }, root)).toEqual({ path: OUTSIDE, export: [{ file: OUTSIDE }] });
   });
 
-  it("the root itself", () => {
-    expect(relativizeSpreadsheetPaths({ path: ROOT }, root)).toEqual({ path: ROOT });
+  it("the root itself, where a file is named", () => {
+    const args = { path: ROOT, data: { import: ROOT, show: { id: "i", path: ROOT } } };
+    expect(relativizeSpreadsheetPaths(args, root)).toEqual(args);
   });
 
   it("cell values that look like paths", () => {
@@ -88,12 +108,18 @@ describe("relativizeSpreadsheetPaths — what it leaves alone", () => {
     ["export entries of the wrong shape", { export: [null, "a.csv", { file: 3 }] }],
     ["sheets that are not an array", { sheets: { csv: { file: inside("a.csv") } } }],
     ["sheet entries of the wrong shape", { sheets: [null, "S", { name: "S", csv: "a.csv" }, { name: "S", json: { file: 3 } }] }],
+    ["a data argument that is not an object", { data: inside("a.csv") }],
+    ["an import and a list that are not strings", { data: { import: 3, list: [inside("data")] } }],
+    ["a show that is not an object", { data: { show: inside("a.csv") } }],
+    ["a show without a path", { data: { show: { id: "i" } } }],
+    ["a show whose path is not a string", { data: { show: { id: "i", path: 3 } } }],
+    ["a dataset path outside the artifacts root", { data: { import: OUTSIDE, show: { id: "i", path: OUTSIDE }, list: OUTSIDE } }],
   ])("%s", (_label, args) => {
     expect(relativizeSpreadsheetPaths(args, root)).toEqual(args);
   });
 
   it("does not change the arguments it was given", () => {
-    const args = { path: inside("a.json"), export: [{ file: inside("b.csv") }] };
+    const args = { path: inside("a.json"), export: [{ file: inside("b.csv") }], data: { show: { id: "i", path: inside("c.csv") } } };
     const before = structuredClone(args);
     relativizeSpreadsheetPaths(args, root);
     expect(args).toEqual(before);
@@ -106,7 +132,7 @@ describe("relativizeSpreadsheetPaths — asking for the root", () => {
   };
 
   it("does not, when no argument is absolute", () => {
-    const args = { title: "T", path: "artifacts/a.json", export: [{ file: "artifacts/b.csv" }] };
+    const args = { title: "T", path: "artifacts/a.json", export: [{ file: "artifacts/b.csv" }], data: { import: "artifacts/a.csv", list: "artifacts" } };
     expect(relativizeSpreadsheetPaths(args, unavailable)).toEqual(args);
   });
 
@@ -129,11 +155,14 @@ describe("toolArgsForDispatch", () => {
   });
 });
 
+// The schema marks a file by its key alone: `import` and `list` are the dataset argument's.
+const FILE_KEYS = new Set(["file", "path", "import", "list"]);
+
 // Every position in the package's schema that names a file, walked from the schema itself.
 function fileArgumentsOf(schema: unknown, at: string): string[] {
   if (!isRecord(schema)) return [];
   const properties = isRecord(schema.properties) ? Object.entries(schema.properties) : [];
-  const own = properties.flatMap(([key, child]) => [...(key === "file" || key === "path" ? [`${at}${key}`] : []), ...fileArgumentsOf(child, `${at}${key}.`)]);
+  const own = properties.flatMap(([key, child]) => [...(FILE_KEYS.has(key) ? [`${at}${key}`] : []), ...fileArgumentsOf(child, `${at}${key}.`)]);
   const items = schema.items === undefined ? [] : fileArgumentsOf(schema.items, `${at.replace(/\.$/, "")}[].`);
   const alternatives = ["anyOf", "oneOf", "allOf"].flatMap((key) =>
     Array.isArray(schema[key]) ? schema[key].flatMap((branch: unknown) => fileArgumentsOf(branch, at)) : [],
