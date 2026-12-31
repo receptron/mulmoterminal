@@ -31,6 +31,7 @@ import { offeredTools, routeToolCall, withoutWithheld, SUBMIT_TRANSLATION_TOOL_N
 import { undeclaredKindRefusal } from "./view-dispatch-kind.js";
 import { toolGroupServerId, GUI_SERVER_ID, type ToolGroup } from "../../common/toolGroups.js";
 import { interpretToolEnvelope } from "./tool-envelope.js";
+import { dispatchFailure, refusalReason } from "./dispatch-failure.js";
 import { agentNarration, toolArgsForDispatch } from "./spreadsheet-path-args.js";
 import { artifactsRoot } from "../backends/plugins/artifacts.js";
 import { isRecord } from "../../common/isRecord.js";
@@ -41,14 +42,25 @@ import { messageOf } from "../errors.js";
 // Shape of the dispatch route's response (POST /api/plugin/<tool>). `data` gates
 // whether a toolResult is published to the GUI; the rest is narration/metadata.
 
-async function postJson(url: string, body: unknown, headers: Record<string, string> = {}) {
-  const res = await fetch(url, {
+const postTo = (url: string, body: unknown, headers: Record<string, string>): Promise<Response> =>
+  fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+
+async function postJson(url: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  const res = await postTo(url, body, headers);
+  if (!res.ok) throw new Error(dispatchFailure(url, res.status, null));
   return res;
+}
+
+/** The plugin's answer to a tool call; a refusal throws with the plugin's reason, when it gave one. */
+async function dispatchTool(name: string, url: string, args: unknown, sessionId: string): Promise<unknown> {
+  const res = await postTo(url, args, { [SESSION_HEADER]: sessionId });
+  if (res.ok) return res.json();
+  const reason = refusalReason(await res.json().catch(() => null));
+  throw new Error(dispatchFailure(url, res.status, reason === null ? null : agentNarration(name, reason, null, artifactsRoot)));
 }
 
 // The worker-only result tool used by the hidden translation chat (see
@@ -168,7 +180,7 @@ export function buildGuiMcpServer(
       // "relative to the directory THIS cell runs in" (backends/files/presentPathRoot.ts);
       // plugins that don't care never look at it.
       const dispatchedArgs = toolArgsForDispatch(name, args ?? {}, artifactsRoot);
-      const parsed = await (await postJson(`${baseUrl}/api/plugin/${name}`, dispatchedArgs, { [SESSION_HEADER]: sessionId })).json();
+      const parsed = await dispatchTool(name, `${baseUrl}/api/plugin/${name}`, dispatchedArgs, sessionId);
       const { publish, narration: workspaceNarration } = interpretToolEnvelope(isRecord(parsed) ? parsed : {});
       const narration = agentNarration(name, workspaceNarration, parsed, artifactsRoot);
 
