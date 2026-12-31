@@ -3,24 +3,49 @@
 import { EXTERNAL_HREF, externalHref } from "./mdPreviewMessage.js";
 import { isRecord } from "./isRecord.js";
 
-/** Tags a clicked external link. A page's own scripts can post it too, so it proves nothing. */
+/** Tags what the page sent. A page's own scripts can send it too, so it proves nothing. */
 export const HTML_LINK_FROM_FRAME = "mulmoterminal-html-link";
+/** Tags the card's answer to `hello`: it opens links, so the page may hand them over. */
+export const HTML_LINK_FROM_HOST = "mulmoterminal-html-link-host";
 
-/** The http(s) URL a message asks the host to open, or null for any other message. */
-export const htmlLinkHref = (data: unknown): string | null => (isRecord(data) && data.source === HTML_LINK_FROM_FRAME ? externalHref(data.href) : null);
+/** `hello` asks whether the card opens links; `open` is a clicked link. */
+export type HtmlLinkMessage = { kind: "hello" } | { kind: "open"; href: string };
 
-/** Hands a clicked external link to the card. On `window` and after the page's own handlers, so a
- *  link the page handles itself stays the page's. In a tab of its own the page has no host to ask,
- *  and its links are left alone. */
+/** What the page said, or null for any other message and for a link that is not http(s). */
+export const htmlLinkMessage = (data: unknown): HtmlLinkMessage | null => {
+  if (!isRecord(data) || data.source !== HTML_LINK_FROM_FRAME) return null;
+  if (data.kind === "hello") return { kind: "hello" };
+  const href = data.kind === "open" ? externalHref(data.href) : null;
+  return href === null ? null : { kind: "open", href };
+};
+
+/** Hands a clicked external link to the card.
+ *
+ *  Only once the card has answered `hello`: a card from an older version (a tab left open, another
+ *  machine showing this one's page) opens nothing, and the link must stay the browser's there.
+ *
+ *  The deciding listener is moved to the end of the window's list on every click, so it runs after
+ *  the page's own handlers whenever they were added, and a link the page handles stays the page's. */
 export const HTML_LINK_REPORTER_TAG = `<script>(() => {
   if (parent === window) return;
   const host = parent;
-  addEventListener("click", (event) => {
-    if (event.defaultPrevented) return;
-    const link = event.composedPath().find((node) => node instanceof Element && node.matches("a[href]"));
-    const href = link ? link.getAttribute("href").trim() : "";
+  const post = (message) => host.postMessage({ ...message, source: ${JSON.stringify(HTML_LINK_FROM_FRAME)} }, "*");
+  let answered = false;
+  const decide = (event) => {
+    if (!answered || event.defaultPrevented) return;
+    const link = event.composedPath().find((node) => node instanceof Element && node.matches("a, area"));
+    const written = link ? link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") : null;
+    const href = (written ?? "").trim();
     if (!${EXTERNAL_HREF}.test(href)) return;
     event.preventDefault();
-    host.postMessage({ source: ${JSON.stringify(HTML_LINK_FROM_FRAME)}, href }, "*");
+    post({ kind: "open", href });
+  };
+  addEventListener("message", (event) => {
+    if (event.source === host && event.data?.source === ${JSON.stringify(HTML_LINK_FROM_HOST)}) answered = true;
   });
+  addEventListener("click", () => {
+    removeEventListener("click", decide);
+    addEventListener("click", decide);
+  }, true);
+  post({ kind: "hello" });
 })();</script>`;

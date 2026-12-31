@@ -1,15 +1,20 @@
 // presentHtml's card with its external links working (#4415). The page's frame has no `allow-popups`,
 // so the page posts a clicked link and this opens it.
 import { defineComponent, h, markRaw, onBeforeUnmount, onMounted, shallowRef, type Component, type ComponentPublicInstance } from "vue";
-import { htmlLinkHref } from "../../common/htmlLinkMessage";
+import { HTML_LINK_FROM_HOST, htmlLinkMessage } from "../../common/htmlLinkMessage";
 import { listenToPreviewFrame } from "../utils/sharedAppPreviewChannel";
 
-const openClickedLink = (data: unknown): void => {
-  const href = htmlLinkHref(data);
-  // The page's own scripts can post this message, so without a user's gesture nothing opens — the
-  // popup blocker says the same, but a user may have turned it off for this site.
-  if (href === null || !navigator.userActivation.isActive) return;
-  window.open(href, "_blank", "noopener,noreferrer");
+// The page's own scripts can post a link too, so without a user's gesture nothing opens — the popup
+// blocker says the same, but a user may have turned it off for this site. A browser that cannot tell
+// is not answered, and the page keeps its links.
+const canTellGesture = (): boolean => "userActivation" in navigator;
+
+const answerPage = (data: unknown, page: Window | null): void => {
+  const message = htmlLinkMessage(data);
+  if (message === null || !canTellGesture()) return;
+  // `"*"` because the page's origin is opaque and cannot be named.
+  if (message.kind === "hello") page?.postMessage({ source: HTML_LINK_FROM_HOST }, "*");
+  else if (navigator.userActivation.isActive) window.open(message.href, "_blank", "noopener,noreferrer");
 };
 
 export function withHtmlLinks(view: Component): Component {
@@ -25,7 +30,7 @@ export function withHtmlLinks(view: Component): Component {
         };
         let stopListening = (): void => {};
         onMounted(() => {
-          stopListening = listenToPreviewFrame(frame, openClickedLink);
+          stopListening = listenToPreviewFrame(frame, (data) => answerPage(data, frame()?.contentWindow ?? null));
         });
         onBeforeUnmount(() => stopListening());
         return () => h(view, { ...attrs, ref: card }, slots);

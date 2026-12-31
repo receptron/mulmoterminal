@@ -1,78 +1,130 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { HTML_LINK_FROM_FRAME, HTML_LINK_REPORTER_TAG, htmlLinkHref } from "../../common/htmlLinkMessage";
+import { HTML_LINK_FROM_FRAME, HTML_LINK_FROM_HOST, HTML_LINK_REPORTER_TAG, htmlLinkMessage } from "../../common/htmlLinkMessage";
 
-describe("htmlLinkHref", () => {
-  it.each(["https://example.com/", "http://example.com/a?b=c#d"])("reads %s", (href) => {
-    expect(htmlLinkHref({ source: HTML_LINK_FROM_FRAME, href })).toBe(href);
+const HREF = "https://example.com/";
+
+describe("htmlLinkMessage", () => {
+  it("reads the page's hello", () => {
+    expect(htmlLinkMessage({ source: HTML_LINK_FROM_FRAME, kind: "hello" })).toEqual({ kind: "hello" });
   });
 
-  it.each(["javascript:alert(1)", "file:///etc/hosts", "data:text/html,x", "/relative", "", 1, null, undefined])("refuses the href %j", (href) => {
-    expect(htmlLinkHref({ source: HTML_LINK_FROM_FRAME, href })).toBeNull();
+  it.each([HREF, "http://example.com/a?b=c#d"])("reads a link to %s", (href) => {
+    expect(htmlLinkMessage({ source: HTML_LINK_FROM_FRAME, kind: "open", href })).toEqual({ kind: "open", href });
   });
 
-  it.each([null, undefined, "https://example.com/", [], {}, { href: "https://example.com/" }, { source: "other", href: "https://example.com/" }])(
+  it.each(["javascript:alert(1)", "file:///etc/hosts", "data:text/html,x", "/relative", "", 1, null, undefined])("refuses a link to %j", (href) => {
+    expect(htmlLinkMessage({ source: HTML_LINK_FROM_FRAME, kind: "open", href })).toBeNull();
+  });
+
+  it.each([null, undefined, HREF, [], {}, { kind: "hello" }, { source: "other", kind: "open", href: HREF }, { source: HTML_LINK_FROM_FRAME, href: HREF }])(
     "ignores the message %j",
     (data) => {
-      expect(htmlLinkHref(data)).toBeNull();
+      expect(htmlLinkMessage(data)).toBeNull();
     },
   );
 });
 
-/** The page as served, in a frame whose host is `postMessage`; or in a tab of its own without one. */
-const openPage = (body: string, postMessage?: (message: unknown, target: string) => void) =>
-  new JSDOM(body + HTML_LINK_REPORTER_TAG, {
+type PageWindow = JSDOM["window"];
+
+interface Page {
+  window: PageWindow;
+  posted: () => unknown[];
+}
+
+const ANSWER = { source: HTML_LINK_FROM_HOST };
+const HELLO = { source: HTML_LINK_FROM_FRAME, kind: "hello" };
+const OPEN = { source: HTML_LINK_FROM_FRAME, kind: "open", href: HREF };
+
+const tell = (window: PageWindow, data: unknown, source: unknown): void => {
+  const event = new window.Event("message");
+  Object.defineProperties(event, { data: { value: data }, source: { value: source } });
+  window.dispatchEvent(event);
+};
+
+/** The page as served, loaded in a frame; its card answers unless `card` is "silent". */
+const framedPage = async (body: string, card: "answers" | "silent" = "answers"): Promise<Page> => {
+  const postMessage = vi.fn();
+  const host = { postMessage };
+  const { window } = new JSDOM(body + HTML_LINK_REPORTER_TAG, {
     runScripts: "dangerously",
-    beforeParse: (window) => {
-      if (postMessage) Object.defineProperty(window, "parent", { value: { postMessage } });
+    beforeParse: (page) => {
+      Object.defineProperty(page, "parent", { value: host });
     },
-  }).window;
+  });
+  if (card === "answers") tell(window, ANSWER, host);
+  await vi.waitFor(() => expect(window.document.readyState).toBe("complete"));
+  return { window, posted: () => postMessage.mock.calls.map(([message]) => message) };
+};
 
 /** Clicks `#target`; whether the browser was left to follow the link. */
-const click = (window: ReturnType<typeof openPage>): boolean => {
+const click = (window: PageWindow): boolean => {
   const target = window.document.querySelector("#target");
   if (!target) throw new Error("the page has no #target");
-  let followed = false;
-  // Added after the reporter's, so it sees its verdict; and stops jsdom from trying to navigate.
-  window.addEventListener("click", (event) => {
-    followed = !event.defaultPrevented;
-    event.preventDefault();
-  });
-  target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
-  return followed;
+  return target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
 };
 
 describe("the link reporter", () => {
   it.each([
-    ["a new-tab link", '<a id="target" target="_blank" href="https://example.com/">x</a>'],
-    ["a link with no target", '<a id="target" href="https://example.com/">x</a>'],
-    ["an element inside the link", '<a href="https://example.com/"><b id="target">x</b></a>'],
-    ["an href with spaces around it", '<a id="target" href=" https://example.com/ ">x</a>'],
-  ])("posts %s instead of following it", (_name, body) => {
-    const post = vi.fn();
-    expect(click(openPage(body, post))).toBe(false);
-    expect(post.mock.calls).toEqual([[{ source: HTML_LINK_FROM_FRAME, href: "https://example.com/" }, "*"]]);
+    ["a new-tab link", `<a id="target" target="_blank" href="${HREF}">x</a>`],
+    ["a link with no target", `<a id="target" href="${HREF}">x</a>`],
+    ["an element inside the link", `<a href="${HREF}"><b id="target">x</b></a>`],
+    ["an href with spaces around it", `<a id="target" href=" ${HREF} ">x</a>`],
+    ["an image map's area", `<map><area id="target" href="${HREF}"></map>`],
+    ["an SVG link", `<svg><a href="${HREF}"><text id="target">x</text></a></svg>`],
+    ["an SVG link written with xlink", `<svg><a xlink:href="${HREF}"><text id="target">x</text></a></svg>`],
+  ])("hands over %s instead of following it", async (_name, body) => {
+    const page = await framedPage(body);
+    expect(click(page.window)).toBe(false);
+    expect(page.posted()).toEqual([HELLO, OPEN]);
   });
 
   it.each([
     ["an anchor", '<a id="target" href="#top">x</a>'],
     ["a relative link", '<a id="target" href="other.html">x</a>'],
     ["another scheme", '<a id="target" href="mailto:a@example.com">x</a>'],
+    ["an anchor with no href", '<a id="target">x</a>'],
     ["no link", '<b id="target">x</b>'],
-  ])("leaves %s alone", (_name, body) => {
-    const post = vi.fn();
-    expect(click(openPage(body, post))).toBe(true);
-    expect(post).not.toHaveBeenCalled();
+  ])("leaves %s alone", async (_name, body) => {
+    const page = await framedPage(body);
+    expect(click(page.window)).toBe(true);
+    expect(page.posted()).toEqual([HELLO]);
   });
 
-  it("leaves a link the page handles itself to the page", () => {
-    const post = vi.fn();
-    click(openPage('<a id="target" href="https://example.com/" onclick="event.preventDefault()">x</a>', post));
-    expect(post).not.toHaveBeenCalled();
+  const CANCEL = "addEventListener('click', (event) => event.preventDefault())";
+  it.each([
+    ["on the link", `<a id="target" href="${HREF}" onclick="event.preventDefault()">x</a>`],
+    ["on the window, while the page loads", `<a id="target" href="${HREF}">x</a><script>addEventListener('DOMContentLoaded', () => ${CANCEL})</script>`],
+    ["on the window, after the page loaded", `<a id="target" href="${HREF}">x</a><script>addEventListener('load', () => ${CANCEL})</script>`],
+  ])("leaves a link the page handles %s to the page", async (_name, body) => {
+    const page = await framedPage(body);
+    click(page.window);
+    click(page.window);
+    expect(page.posted()).toEqual([HELLO]);
   });
 
-  it("leaves links alone in a tab of its own", () => {
-    expect(click(openPage('<a id="target" href="https://example.com/">x</a>'))).toBe(true);
+  it("hands over each click once", async () => {
+    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`);
+    click(page.window);
+    click(page.window);
+    expect(page.posted()).toEqual([HELLO, OPEN, OPEN]);
+  });
+
+  it("leaves links alone under a card that does not answer", async () => {
+    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`, "silent");
+    tell(page.window, ANSWER, page.window);
+    tell(page.window, { source: "other" }, page.window.parent);
+    expect(click(page.window)).toBe(true);
+    expect(page.posted()).toEqual([HELLO]);
+  });
+
+  it("does nothing in a tab of its own", async () => {
+    const { window } = new JSDOM(`<a id="target" href="${HREF}">x</a>${HTML_LINK_REPORTER_TAG}`, { runScripts: "dangerously" });
+    const heard = vi.fn();
+    window.addEventListener("message", heard);
+    expect(click(window)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(heard).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,9 @@ where a site that refuses framing replaces the page with an error.
 
 ## Fix
 - `common/htmlLinkMessage.ts`: the script that posts a clicked http(s) link, and the reader that
-  accepts only an http(s) URL.
+  accepts only an http(s) URL. The script takes a click only after the card has answered its `hello`,
+  so under a card from an older version a link keeps the browser's default; and it decides after every
+  handler the page has added by the time of the click.
 - `server/backends/plugins/html.ts`: the two presentHtml mounts append the script after the page's
   bytes, which are streamed unchanged.
 - `src/components/presentHtmlView.ts`: the card listens to its own frame and opens the link when the
@@ -29,4 +31,5 @@ where a site that refuses framing replaces the page with an error.
 - The script, run in jsdom: which clicks it posts and which it leaves alone.
 - The reader: http(s) accepted, everything else refused.
 - The card: its own frame with a gesture opens; no gesture, another window or another scheme does not.
-- The routes: the page's bytes, then the script.
+- The routes: the page's bytes, then the script; the Files pane's routes, the page's bytes alone.
+- The registered presentHtml card, mounted in its Shadow DOM, answers and opens.
