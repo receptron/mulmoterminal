@@ -24,33 +24,38 @@ export const htmlLinkMessage = (data: unknown): HtmlLinkMessage | null => {
  *  Only once the card has answered `hello`: a card from an older version (a tab left open, another
  *  machine showing this one's page) opens nothing, and the link must stay the browser's there.
  *
- *  The deciding listener is moved to the end of the window's list on every click, so it runs after
- *  the page's own handlers whenever they were added, and a link the page handles stays the page's.
+ *  Whether the page handled the click is known only when its handlers are done, and by then the browser
+ *  is following the link. So the link is a `_blank` one for the length of the click — this frame has no
+ *  `allow-popups`, so following that does nothing — and is handed over afterwards unless the page
+ *  cancelled it. A click with a modifier key is left alone: the browser opens that one itself, sandbox
+ *  or not, and handing it over too would open it twice.
  *
- *  It shares the page's globals and its body. The element removes itself, or `:last-child` would match
- *  it; and names are read off `window`, since a page's `const parent` hides the bare one. A page's
- *  `var parent` replaces `window.parent` too, and `top` is the one that cannot be replaced. */
+ *  The script shares the page's globals and its body. The element removes itself, or `:last-child`
+ *  would match it; and names are read off `window`, since a page's `const parent` hides the bare one. A
+ *  page's `var parent` replaces `window.parent` too, and `top` is the one that cannot be replaced. */
 export const HTML_LINK_REPORTER_TAG = `<script>(() => {
   document.currentScript?.remove();
   const host = [window.parent, window.top].find((candidate) => typeof candidate?.postMessage === "function");
   if (host === window) return;
+  const setTimeout = window.setTimeout.bind(window);
   const post = (message) => host.postMessage({ ...message, source: ${JSON.stringify(HTML_LINK_FROM_FRAME)} }, "*");
+  const hrefOf = (link) => (link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "").trim();
   let answered = false;
-  const decide = (event) => {
-    if (!answered || event.defaultPrevented) return;
-    const link = event.composedPath().find((node) => typeof node.matches === "function" && node.matches("a, area"));
-    const written = link ? link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") : null;
-    const href = (written ?? "").trim();
-    if (!${EXTERNAL_HREF}.test(href)) return;
-    event.preventDefault();
-    post({ kind: "open", href });
-  };
   window.addEventListener("message", (event) => {
     if (event.source === host && event.data?.source === ${JSON.stringify(HTML_LINK_FROM_HOST)}) answered = true;
   });
-  window.addEventListener("click", () => {
-    window.removeEventListener("click", decide);
-    window.addEventListener("click", decide);
+  window.addEventListener("click", (event) => {
+    if (!answered || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.composedPath().find((node) => typeof node.matches === "function" && node.matches("a, area"));
+    const href = link ? hrefOf(link) : "";
+    if (!${EXTERNAL_HREF}.test(href)) return;
+    const target = link.getAttribute("target");
+    link.setAttribute("target", "_blank");
+    setTimeout(() => {
+      if (target === null) link.removeAttribute("target");
+      else link.setAttribute("target", target);
+      if (!event.defaultPrevented) post({ kind: "open", href });
+    });
   }, true);
   post({ kind: "hello" });
 })();</script>`;

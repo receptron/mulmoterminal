@@ -8,7 +8,10 @@ import { getPlugin } from "../../../src/plugins-registry";
 
 const View = defineComponent({
   props: { name: { type: String, default: "" }, page: { type: String, default: "" } },
-  setup: (props) => () => h("div", [h("p", props.name), h("iframe", { key: props.page })]),
+  setup:
+    (props, { slots }) =>
+    () =>
+      h("div", [h("p", props.name), slots.default?.(), h("iframe", { key: props.page })]),
 });
 const HREF = "https://example.com/";
 const HELLO = { source: HTML_LINK_FROM_FRAME, kind: "hello" };
@@ -36,7 +39,7 @@ describe("withHtmlLinks", () => {
   const frameWindow = () => card.find("iframe").element.contentWindow;
 
   beforeEach(() => {
-    card = mount(withHtmlLinks(View), { props: { name: "page" }, attachTo: document.body });
+    card = mount(withHtmlLinks(View), { props: { name: "page" }, slots: { default: () => " slot" }, attachTo: document.body });
   });
   afterEach(() => card.unmount());
 
@@ -48,8 +51,8 @@ describe("withHtmlLinks", () => {
     return answer.mock.calls;
   };
 
-  it("passes the card's props to the view", () => {
-    expect(card.text()).toBe("page");
+  it("passes the card's props and slots to the view", () => {
+    expect(card.text()).toBe("page slot");
   });
 
   it("answers its page's hello", () => {

@@ -15,8 +15,11 @@ where a site that refuses framing replaces the page with an error.
 ## Fix
 - `common/htmlLinkMessage.ts`: the script that posts a clicked http(s) link, and the reader that
   accepts only an http(s) URL. The script takes a click only after the card has answered its `hello`,
-  so under a card from an older version a link keeps the browser's default; and it decides after every
-  handler the page has added by the time of the click.
+  so under a card from an older version a link keeps the browser's default; and the link is a
+  `_blank` one for the length of the click, which this frame cannot open, so the script decides after
+  all the page's handlers are done, wherever they stop the click.
+- A click with a modifier key is left alone: measured in Chrome, the browser opens that one itself from
+  the sandboxed frame, and handing it over as well opened two tabs with the popup blocker off.
 - `server/backends/plugins/html.ts`: the two presentHtml mounts append the script after the page's
   bytes, which are streamed unchanged.
 - `src/components/presentHtmlView.ts`: the card listens to its own frame and opens the link when the

@@ -58,26 +58,55 @@ const framedPage = async (body: string, card: "answers" | "silent" = "answers"):
   return { window, posted: () => postMessage.mock.calls.map(([message]) => message) };
 };
 
-/** Clicks `#target`; whether the browser was left to follow the link. */
-const click = (window: PageWindow): boolean => {
+/** What the browser is left to do with a click: follow the link in the named target, or nothing. */
+type BrowserAction = { target: string | null } | "nothing";
+
+const linkOf = (target: Element): Element => target.closest("a, area") ?? target;
+
+/** Clicks `#target`, and waits until the reporter has decided. */
+const click = async (window: PageWindow, init: object = {}): Promise<BrowserAction> => {
   const target = window.document.querySelector("#target");
   if (!target) throw new Error("the page has no #target");
-  return target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+  const follows = target.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, composed: true, ...init }));
+  const action: BrowserAction = follows ? { target: linkOf(target).getAttribute("target") } : "nothing";
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  return action;
 };
+
+const LINK = `<a id="target" href="${HREF}">x</a>`;
 
 describe("the link reporter", () => {
   it.each([
     ["a new-tab link", `<a id="target" target="_blank" href="${HREF}">x</a>`],
-    ["a link with no target", `<a id="target" href="${HREF}">x</a>`],
+    ["a link with no target", LINK],
+    ["a link to a named target", `<a id="target" target="_self" href="${HREF}">x</a>`],
     ["an element inside the link", `<a href="${HREF}"><b id="target">x</b></a>`],
     ["an href with spaces around it", `<a id="target" href=" ${HREF} ">x</a>`],
     ["an image map's area", `<map><area id="target" href="${HREF}"></map>`],
     ["an SVG link", `<svg><a href="${HREF}"><text id="target">x</text></a></svg>`],
     ["an SVG link written with xlink", `<svg><a xlink:href="${HREF}"><text id="target">x</text></a></svg>`],
-  ])("hands over %s instead of following it", async (_name, body) => {
+    ["a link whose click a row above it stops", `<div onclick="event.stopPropagation()">${LINK}</div>`],
+    ["a link whose handler clicks something else", `${LINK}<b id="b">b</b><script>target.onclick = () => b.click()</script>`],
+    [
+      "a link that the page clicks a button for on the window",
+      `${LINK}<b id="b">b</b><script>addEventListener("click", (e) => e.target === target && b.click())</script>`,
+    ],
+  ])("hands over %s, and leaves the browser a target it cannot open", async (_name, body) => {
     const page = await framedPage(body);
-    expect(click(page.window)).toBe(false);
+    const target = page.window.document.querySelector("#target");
+    const written = target && linkOf(target).getAttribute("target");
+    expect(await click(page.window)).toEqual({ target: "_blank" });
     expect(page.posted()).toEqual([HELLO, OPEN]);
+    expect(target && linkOf(target).getAttribute("target")).toBe(written);
+  });
+
+  it("hands over a link inside a component's shadow root", async () => {
+    const page = await framedPage('<div id="host"></div>');
+    const root = page.window.document.querySelector("#host")?.attachShadow({ mode: "open" });
+    if (!root) throw new Error("the page has no #host");
+    root.innerHTML = LINK;
+    root.querySelector("a")?.dispatchEvent(new page.window.MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+    await vi.waitFor(() => expect(page.posted()).toEqual([HELLO, OPEN]));
   });
 
   it.each([
@@ -88,34 +117,33 @@ describe("the link reporter", () => {
     ["no link", '<b id="target">x</b>'],
   ])("leaves %s alone", async (_name, body) => {
     const page = await framedPage(body);
-    expect(click(page.window)).toBe(true);
+    expect(await click(page.window)).toEqual({ target: null });
+    expect(page.posted()).toEqual([HELLO]);
+  });
+
+  // The browser opens these itself, sandbox or not.
+  it.each(["metaKey", "ctrlKey", "shiftKey", "altKey"])("leaves a click with %s to the browser", async (key) => {
+    const page = await framedPage(LINK);
+    expect(await click(page.window, { [key]: true })).toEqual({ target: null });
     expect(page.posted()).toEqual([HELLO]);
   });
 
   const CANCEL = "addEventListener('click', (event) => event.preventDefault())";
   it.each([
     ["on the link", `<a id="target" href="${HREF}" onclick="event.preventDefault()">x</a>`],
-    ["on the window, while the page loads", `<a id="target" href="${HREF}">x</a><script>addEventListener('DOMContentLoaded', () => ${CANCEL})</script>`],
-    ["on the window, after the page loaded", `<a id="target" href="${HREF}">x</a><script>addEventListener('load', () => ${CANCEL})</script>`],
+    ["on the link, stopping the click there", `<a id="target" href="${HREF}" onclick="event.preventDefault(); event.stopPropagation()">x</a>`],
+    ["on the window, while the page loads", `${LINK}<script>addEventListener('DOMContentLoaded', () => ${CANCEL})</script>`],
+    ["on the window, after the page loaded", `${LINK}<script>addEventListener('load', () => ${CANCEL})</script>`],
   ])("leaves a link the page handles %s to the page", async (_name, body) => {
     const page = await framedPage(body);
-    click(page.window);
-    click(page.window);
+    expect(await click(page.window)).toBe("nothing");
     expect(page.posted()).toEqual([HELLO]);
   });
 
-  it("leaves a link to a handler the page added after an earlier click", async () => {
-    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`);
-    click(page.window);
-    page.window.addEventListener("click", (event) => event.preventDefault());
-    click(page.window);
-    expect(page.posted()).toEqual([HELLO, OPEN]);
-  });
-
   it("works in a page whose own names hide the browser's", async () => {
-    const names = "const parent = document.body, Element = null, addEventListener = null, removeEventListener = null, host = null;";
-    const page = await framedPage(`<a id="target" href="${HREF}">x</a><script>${names}</script>`);
-    expect(click(page.window)).toBe(false);
+    const names = "const parent = document.body, addEventListener = null, setTimeout = null, host = null;";
+    const page = await framedPage(`${LINK}<script>${names}</script>`);
+    await click(page.window);
     expect(page.posted()).toEqual([HELLO, OPEN]);
   });
 
@@ -135,26 +163,25 @@ describe("the link reporter", () => {
   });
 
   it("hands over each click once", async () => {
-    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`);
-    click(page.window);
-    click(page.window);
+    const page = await framedPage(LINK);
+    await click(page.window);
+    await click(page.window);
     expect(page.posted()).toEqual([HELLO, OPEN, OPEN]);
   });
 
   it("leaves links alone under a card that does not answer", async () => {
-    const page = await framedPage(`<a id="target" href="${HREF}">x</a>`, "silent");
+    const page = await framedPage(LINK, "silent");
     tell(page.window, ANSWER, page.window);
     tell(page.window, { source: "other" }, page.window.parent);
-    expect(click(page.window)).toBe(true);
+    expect(await click(page.window)).toEqual({ target: null });
     expect(page.posted()).toEqual([HELLO]);
   });
 
   it("does nothing in a tab of its own", async () => {
-    const { window } = new JSDOM(`<a id="target" href="${HREF}">x</a>${HTML_LINK_REPORTER_TAG}`, { runScripts: "dangerously" });
+    const { window } = new JSDOM(`${LINK}${HTML_LINK_REPORTER_TAG}`, { runScripts: "dangerously" });
     const heard = vi.fn();
     window.addEventListener("message", heard);
-    expect(click(window)).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await click(window)).toEqual({ target: null });
     expect(heard).not.toHaveBeenCalled();
   });
 });
