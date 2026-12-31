@@ -20,6 +20,7 @@ import { plugin as spreadsheetPlugin } from "@gui-chat-plugin/spreadsheet/vue";
 import { AccountingView } from "@mulmoclaude/accounting-plugin/vue";
 import { withAccountingHost } from "./composables/accountingUi";
 import { PLUGIN_HOST_KEY, wrapWithPluginRuntime } from "./composables/pluginRuntime";
+import { withHtmlLinks } from "./components/presentHtmlView";
 import CollectionCardView from "./components/CollectionCardView.vue";
 import { documentIdentity, filePathIdentity, collectionIdentity } from "./utils/canvasIdentity";
 import type { StoryRootDirs } from "./utils/canvasCardPath";
@@ -181,7 +182,7 @@ const PACKAGES: Record<string, Registration> = {
     // for live-refresh). scope "html" matches the server's file-change channel
     // (plugin:html:file:<path>); dispatch targets /api/plugin/presentHtml, where the
     // server intercepts loadHtml/saveHtml (see server/backends/plugins/html.ts).
-    viewComponent: wrapWithPluginRuntime("html", htmlPlugin.toolDefinition.name, viewOf("@mulmoclaude/html-plugin", htmlPlugin.viewComponent)),
+    viewComponent: wrapWithPluginRuntime("html", htmlPlugin.toolDefinition.name, withHtmlLinks(viewOf("@mulmoclaude/html-plugin", htmlPlugin.viewComponent))),
     css: htmlCss,
     // The View renders an h-full iframe; give it a definite frame height (like the
     // collection card) so the page renders, with internal scroll.

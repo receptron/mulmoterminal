@@ -7,6 +7,7 @@ import { appRequest } from "../../../helpers/appRequest.js";
 import { initArtifactsBackend } from "../../../../server/backends/plugins/artifacts.js";
 import { mountHtmlDispatchRoute, mountHtmlFileRoute, mountHtmlPreviewRoute } from "../../../../server/backends/plugins/html.js";
 import { initOpenPathBackend, resetOpenPathBackend, resolveHtmlRequest } from "../../../../server/backends/files/openPath.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../../common/htmlLinkMessage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
 let request: ReturnType<typeof appRequest>;
@@ -177,5 +178,16 @@ describe("htmlfile route", () => {
   it("404s a directory named like a page", async () => {
     mkdirSync(path.join(ws, "docs", "folder.html"), { recursive: true });
     expect((await request("/htmlfile/ws/docs/folder.html")).status).toBe(404);
+  });
+});
+
+// #4415. The page's bytes come first and whole, so its doctype and its own scripts are as written.
+describe("the link reporter", () => {
+  it.each([
+    [`/${REL}`, REL],
+    [`/htmlfile/ws/${REPO_REL}`, REPO_REL],
+  ])("follows the page at %s", async (url, file) => {
+    const onDisk = readFileSync(path.join(ws, file), "utf8");
+    expect(await (await request(url)).text()).toBe(onDisk + HTML_LINK_REPORTER_TAG);
   });
 });

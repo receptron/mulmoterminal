@@ -55,6 +55,17 @@ describe("streamFileToResponse", () => {
     expect(status).not.toHaveBeenCalled();
   });
 
+  it.each(["hello", ""])("sends the tail after a file holding %j", async (content) => {
+    const file = path.join(makeTempDir("mt-stream-tail-"), "a.html");
+    writeFileSync(file, content);
+    const { res, stream } = fakeRes(false);
+    const chunks: Buffer[] = [];
+    stream.on("data", (c: Buffer) => chunks.push(c));
+    streamFileToResponse(file, res, undefined, undefined, "<tail>");
+    await vi.waitFor(() => expect(stream.readableEnded).toBe(true), { timeout: SETTLE_TIMEOUT_MS });
+    expect(Buffer.concat(chunks).toString()).toBe(`${content}<tail>`);
+  });
+
   // Regression (#744): the read stream errored with no handler → uncaughtException and a
   // hung request. A file that can't be opened must now yield a clean 500.
   it("responds 500 when the file can't be read and nothing was sent yet", async () => {

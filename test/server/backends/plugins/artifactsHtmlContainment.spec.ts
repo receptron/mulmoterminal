@@ -5,6 +5,7 @@ import fs, { mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFile
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
 import { mountHtmlPreviewRoute } from "../../../../server/backends/plugins/html.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../../common/htmlLinkMessage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
 // #3310: /artifacts/html is contained to that folder through links too. A link out — to a file of any
@@ -36,8 +37,8 @@ describe("/artifacts/html containment", () => {
   it("serves a page inside, and a link inside that stays inside", async () => {
     const { pages, request, cleanup } = layout();
     symlinkSync(path.join(pages, "sub", "page.html"), path.join(pages, "alias.html"));
-    expect(await bodyOf(await request("/artifacts/html/sub/page.html"))).toEqual({ status: 200, text: "<p>inside</p>" });
-    expect(await bodyOf(await request("/artifacts/html/alias.html"))).toEqual({ status: 200, text: "<p>inside</p>" });
+    expect(await bodyOf(await request("/artifacts/html/sub/page.html"))).toEqual({ status: 200, text: `<p>inside</p>${HTML_LINK_REPORTER_TAG}` });
+    expect(await bodyOf(await request("/artifacts/html/alias.html"))).toEqual({ status: 200, text: `<p>inside</p>${HTML_LINK_REPORTER_TAG}` });
     cleanup();
   });
 

@@ -28,6 +28,7 @@ import { statFileOr404 } from "../files/statFileOr404.js";
 import { streamFileToResponse, streamHandleToResponse } from "../files/streamFile.js";
 import { openVerifiedOr4xx } from "../files/openVerifiedOr4xx.js";
 import type { Recheck } from "../../files/verifiedWrite.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../common/htmlLinkMessage.js";
 import { isWithin } from "../../infra/fs/path-within.js";
 
 // Curated CDN allowlist for an LLM-authored page that may pull a charting/util lib or font
@@ -66,13 +67,13 @@ const HTML_PREVIEW_CSP = [
 // named `page.html` is refused here rather than hanging a read.
 //
 // `recheck`, when the caller has one, is its containment check asked again once the file is open, and
-// the page is then streamed from that descriptor (#3306).
-export function sendHtmlDocument(res: Response, abs: string, recheck?: Recheck): void {
+// the page is then streamed from that descriptor (#3306). `tail` is markup to send after the page.
+export function sendHtmlDocument(res: Response, abs: string, recheck?: Recheck, tail?: string): void {
   if (!statFileOr404(res, abs)) return;
   const fd = recheck ? openVerifiedOr4xx(res, abs, recheck) : undefined;
   if (fd === null) return;
   setHtmlPreviewHeaders(res);
-  streamFileToResponse(abs, res, undefined, fd);
+  streamFileToResponse(abs, res, undefined, fd, tail);
 }
 
 function setHtmlPreviewHeaders(res: Response): void {
@@ -107,7 +108,7 @@ async function sendArtifactPage(res: Response, workspace: string, relative: stri
   // The stream owns the handle once it exists; until then a throw must close it here.
   try {
     setHtmlPreviewHeaders(res);
-    streamHandleToResponse(handle, res);
+    streamHandleToResponse(handle, res, HTML_LINK_REPORTER_TAG);
   } catch (err) {
     await handle.close();
     throw err;
@@ -187,7 +188,9 @@ export function mountHtmlFileRoute(app: Express): void {
           res.status(404).json({ error: "not found" });
           return;
         }
-        sendHtmlDocument(res, abs);
+        // The Files pane serves its pages without the reporter: it takes no message from an HTML page, so
+        // a link handed over there would do nothing.
+        sendHtmlDocument(res, abs, undefined, HTML_LINK_REPORTER_TAG);
       })
       .catch(() => {
         if (!res.headersSent) res.status(404).json({ error: "not found" });
