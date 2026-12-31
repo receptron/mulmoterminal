@@ -86,6 +86,7 @@ describe("the link reporter", () => {
     ["an SVG link", `<svg><a href="${HREF}"><text id="target">x</text></a></svg>`],
     ["an SVG link written with xlink", `<svg><a xlink:href="${HREF}"><text id="target">x</text></a></svg>`],
     ["a link whose click a row above it stops", `<div onclick="event.stopPropagation()">${LINK}</div>`],
+    ["a link whose own handler stops the click at once", `<a id="target" href="${HREF}" onclick="event.stopImmediatePropagation()">x</a>`],
     ["a link whose handler clicks something else", `${LINK}<b id="b">b</b><script>target.onclick = () => b.click()</script>`],
     [
       "a link that the page clicks a button for on the window",
@@ -131,6 +132,8 @@ describe("the link reporter", () => {
   const CANCEL = "addEventListener('click', (event) => event.preventDefault())";
   it.each([
     ["on the link", `<a id="target" href="${HREF}" onclick="event.preventDefault()">x</a>`],
+    ["on the link, by returning false", `<a id="target" href="${HREF}" onclick="return false">x</a>`],
+    ["on the link, after stopping the click", `<a id="target" href="${HREF}" onclick="event.stopPropagation(); event.preventDefault()">x</a>`],
     ["on the link, stopping the click there", `<a id="target" href="${HREF}" onclick="event.preventDefault(); event.stopPropagation()">x</a>`],
     ["on the window, while the page loads", `${LINK}<script>addEventListener('DOMContentLoaded', () => ${CANCEL})</script>`],
     ["on the window, after the page loaded", `${LINK}<script>addEventListener('load', () => ${CANCEL})</script>`],
@@ -138,6 +141,34 @@ describe("the link reporter", () => {
     const page = await framedPage(body);
     expect(await click(page.window)).toBe("nothing");
     expect(page.posted()).toEqual([HELLO]);
+  });
+
+  it("lets the page's handlers see the target as written, on the link and on the window", async () => {
+    const see = "document.body.dataset.seen = (document.body.dataset.seen ?? '') + target.target + ';'";
+    const nested = `<b id="b">b</b>`;
+    const page = await framedPage(
+      `<a id="target" target="_self" href="${HREF}">x</a>${nested}<script>target.onclick = () => { b.click(); ${see}; }; addEventListener("click", (e) => { if (e.target === target) ${see}; })</script>`,
+    );
+    await click(page.window);
+    expect(page.window.document.body.getAttribute("data-seen")).toBe("_self;_self;");
+    expect(page.posted()).toEqual([HELLO, OPEN]);
+  });
+
+  it.each(["event.preventDefault()", "event.stopPropagation(); event.preventDefault()"])("keeps a target the page writes after %s", async (handled) => {
+    const page = await framedPage(`<a id="target" href="${HREF}" onclick="${handled}; this.target = 'details'">x</a>`);
+    await click(page.window);
+    expect(page.window.document.querySelector("#target")?.getAttribute("target")).toBe("details");
+    expect(page.posted()).toEqual([HELLO]);
+  });
+
+  it.each([
+    ["adds a query to it", HREF, "this.href += '?format=csv'"],
+    ["writes it only then", "#", `this.href = '${HREF}?format=csv'`],
+    ["writes it after stopping the click", HREF, "event.stopPropagation(); this.href += '?format=csv'"],
+  ])("hands over the destination as the click left it, when the page %s", async (_name, href, handler) => {
+    const page = await framedPage(`<a id="target" href="${href}" onclick="${handler}">x</a>`);
+    expect(await click(page.window)).toEqual({ target: "_blank" });
+    expect(page.posted()).toEqual([HELLO, { ...OPEN, href: `${HREF}?format=csv` }]);
   });
 
   it("works in a page whose own names hide the browser's", async () => {
