@@ -295,7 +295,8 @@ set, the cell gets `CLAUDE_CODE_NO_FLICKER=0`.
 
 - To keep the classic renderer explicitly, add `"tui": "default"` to `~/.claude/settings.json`.
 - To use the fullscreen renderer, add `"tui": "fullscreen"` (or run `/tui fullscreen` in Claude Code).
-  MulmoTerminal then leaves it alone — and the scrollbar and long selections go with it.
+  MulmoTerminal then leaves it alone — and the scrollbar and long selections go with it. In return,
+  text selected with the mouse in Claude's prompt can be deleted with Backspace or Delete.
 
 Either change applies to a cell started after it; restart a running one with **Restart the agent**.
 

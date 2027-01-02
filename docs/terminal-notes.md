@@ -231,7 +231,8 @@ change one and change the other (#834).
   - **A selection that could be a column (Alt+drag, not on a Mac) is not reported.** xterm gives it the
     same range as an ordinary one and does not say which it is, and Claude would delete text that was
     never highlighted. The text is read both ways; one that fits a column is refused, because where a
-    line repeats itself it fits both while the highlights differ.
+    line repeats itself it fits both while the highlights differ. From column 0 on, equal text is the
+    same text, so that one is reported.
 - The swallowed modes are per-session and cleared on `term.reset()`.
 - xterm exposes no pixel-to-cell mapping, so cell coordinates are derived from `.xterm-screen`'s
   own box. Reaching into `_core._renderService.dimensions` instead would need an `any`.

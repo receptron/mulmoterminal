@@ -4,6 +4,22 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@18.3.1 — 2027-01-02
+
+> **Setup guide:** [18.3.1 — Backspace deletes the text you selected in Claude's prompt, and links open from an HTML preview](https://receptron.github.io/mulmoterminal/guide/en/v18.3.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.3.1.html))
+
+A fix-only release: deleting selected text in Claude's prompt, links in an HTML preview in Files, and the status of a very long Codex conversation after a restart.
+
+### Fixes
+
+- [#4430](https://github.com/receptron/mulmoterminal/pull/4430) — Backspace and Delete remove the text selected with the mouse in Claude Code's prompt, where they took the character before the cursor (#4427). The drag stays a browser selection; on the key it is reported to Claude as a mouse drag around that key, in an order that makes Claude copy nothing. It works with Claude's fullscreen renderer only: the other one takes no mouse input. A selection in the conversation, and one that could be a column (Alt+drag), is left alone.
+- [#4426](https://github.com/receptron/mulmoterminal/pull/4426) — an external link in an HTML file's Preview in Files opens in a new browser tab and the Preview stays (#4415), as `presentHtml` has done since 18.2.0. The sandbox and the CSP are unchanged. A page saved as UTF-16 no longer shows stray characters at its end, on the Canvas too.
+- [#4428](https://github.com/receptron/mulmoterminal/pull/4428) — after a server restart, a codex cell whose rollout is over about 512 MB shows its status again (#4425). The rollout was read as one string, which Node refuses at that size, and the cell stayed idle. It is now read in chunks, backwards from the end, and a watch that ends on an exception is logged.
+
+### Internal
+
+- [#4429](https://github.com/receptron/mulmoterminal/pull/4429) — the codex logging spec no longer fails when a watcher from an earlier test polls during it.
+
 ## mulmoterminal@18.3.0 — 2027-01-01
 
 > **Setup guide:** [18.3.0 — Keep a CSV as data with a description, and the agent hears why a tool refused](https://receptron.github.io/mulmoterminal/guide/en/v18.3.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.3.0.html))
