@@ -85,12 +85,13 @@ describe("Backspace on text selected in a cell's input box", () => {
 describe("a program's OSC 52 in a cell", () => {
   const osc52 = (selection: string, payload: string) => `\x1b]52;${selection};${payload}\x07`;
 
-  it("writes the clipboard for Claude's empty selection and never answers a read", async () => {
+  it("writes the clipboard for Claude's empty selection and answers a read with nothing", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
     const { term, socket } = await openCell(gridTarget);
     await new Promise<void>((resolve) => term.write(osc52("", btoa("copied")) + osc52("p", btoa("primary")) + osc52("c", "?"), resolve));
     expect(writeText.mock.calls).toEqual([["copied"]]);
-    expect(socket.sent.some((frame) => frame.includes(btoa("copied")))).toBe(false);
+    const answers = socket.sent.map((frame) => String(JSON.parse(frame).data)).filter((data) => data.startsWith("\x1b]52;"));
+    expect(answers).toEqual(["\x1b]52;c;\x07"]);
   });
 });

@@ -33,11 +33,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function setup(prompt: string, { modes = CLAUDE_MODES, prefix = ALT_BUFFER_ON } = {}) {
+async function setup(prompt: string, { modes = CLAUDE_MODES, prefix = ALT_BUFFER_ON, secondRow = "  second row" } = {}) {
   const term = new Terminal({ cols: COLS, rows: ROWS, allowProposedApi: true });
   openTerminals.push(term);
   term.open(document.body.appendChild(document.createElement("div")));
-  const screen = ["Claude Code", "", "hello there", BORDER, prompt, "  second row", BORDER, "  auto mode"].join("\r\n");
+  const screen = ["Claude Code", "", "hello there", BORDER, prompt, secondRow, BORDER, "  auto mode"].join("\r\n");
   await new Promise<void>((resolve) => term.write(prefix + screen + CURSOR_IN_PROMPT, resolve));
   const sent: string[] = [];
   const handler = makePromptSelectionDeleteHandler(term, new Set(modes), (data) => sent.push(data));
@@ -125,8 +125,8 @@ describe("a selection whose shape the reported cells cannot carry", () => {
   afterEach(() => vi.restoreAllMocks());
   const PROMPT = "❯ abcde";
 
-  async function dragOver(from: [number, number], to: [number, number], altKey: boolean) {
-    const setUp = await setup(PROMPT);
+  async function dragOver(from: [number, number], to: [number, number], altKey: boolean, [prompt, secondRow] = [PROMPT, "  second row"]) {
+    const setUp = await setup(prompt, { secondRow });
     const screen = setUp.term.element?.querySelector<HTMLElement>(".xterm-screen");
     if (!screen) throw new Error("xterm did not create .xterm-screen");
     screen.getBoundingClientRect = () => new DOMRect(0, 0, COLS * CELL_PX, ROWS * CELL_PX);
@@ -156,6 +156,13 @@ describe("a selection whose shape the reported cells cannot carry", () => {
     const { term, sent, press } = await dragOver(from, to, true);
     expect(term.hasSelection()).toBe(true);
     expect(press()).toEqual({ passedOn: true, prevented: false });
+    expect(sent).toEqual([]);
+  });
+
+  it("is not reported for a column drag whose text is also that of the ordinary one", async () => {
+    const { term, sent, press } = await dragOver([6, PROMPT_ROW], [3, PROMPT_ROW + 1], true, ["❯ xabcabc", "  a  atail"]);
+    expect(term.getSelection()).toBe("abc\n  a");
+    press();
     expect(sent).toEqual([]);
   });
 

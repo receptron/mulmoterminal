@@ -87,6 +87,26 @@ describe("isInPrompt", () => {
   });
 });
 
+const EXHAUSTIVE_WIDTH = 4;
+
+interface ColumnCase {
+  pair: [string, string];
+  from: number;
+  to: number;
+}
+
+function everyColumnCase(): ColumnCase[] {
+  const alphabet = ["a", "b", " "];
+  const rows = Array.from({ length: EXHAUSTIVE_WIDTH }).reduce<string[]>((made) => made.flatMap((row) => alphabet.map((char) => row + char)), [""]);
+  const columns = Array.from({ length: EXHAUSTIVE_WIDTH + 1 }, (_, x) => x);
+  const pairs = rows.flatMap((top) => rows.map((bottom): [string, string] => [top, bottom]));
+  const ranges = columns.flatMap((from) => columns.map((to) => ({ from, to })));
+  return pairs.flatMap((pair) => ranges.map((range) => ({ pair, ...range })));
+}
+
+/** Which columns of the span hold something other than a blank. */
+const inked = (row: string, from: number, to: number): string => [...row].map((char, x) => (x >= from && x < to && char !== " " ? x : "")).join();
+
 describe("isLineByLineSelection", () => {
   const rows = ["❯\u00a0abcde", "  XYZ12rest", "  tail"];
   const reader =
@@ -113,5 +133,32 @@ describe("isLineByLineSelection", () => {
     ["dragged back to the first column", { start: { x: 4, y: 0 }, end: { x: 0, y: 1 } }, "❯ ab\n  XY"],
   ])("fails for a column %s", (_name, selected, text) => {
     expect(isLineByLineSelection(selected, text, reader())).toBe(false);
+  });
+
+  it("refuses text that reads the same as a column, where a line repeats itself", () => {
+    const repeated = ["❯ xabcabc", "  a  atail"];
+    const rowAt = (y: number) => {
+      const row = repeated[y];
+      return row === undefined ? undefined : { isWrapped: false, text: (from: number, to?: number) => row.slice(from, to).trimEnd() };
+    };
+    expect(isLineByLineSelection({ start: { x: 6, y: 0 }, end: { x: 3, y: 1 } }, "abc\n  a", rowAt)).toBe(false);
+  });
+
+  // Every range over every pair of short rows from an alphabet small enough to repeat itself: a
+  // column selection is accepted only when it highlights exactly the characters the cells would.
+  // Every range over every pair of short rows from an alphabet small enough to repeat itself: a
+  // column selection is accepted only when it highlights exactly the characters the cells would.
+  it("never accepts a column that highlights other characters than the cells hold", () => {
+    const accepted = everyColumnCase().filter(({ pair, from, to }) => {
+      const rowAt = (y: number) => ({ isWrapped: false, text: (start: number, end?: number) => (pair[y] ?? "").slice(start, end).trimEnd() });
+      const selected = pair.map((row) => row.slice(Math.min(from, to), Math.max(from, to)).trimEnd()).join("\n");
+      return isLineByLineSelection({ start: { x: from, y: 0 }, end: { x: to, y: 1 } }, selected, rowAt);
+    });
+    const wrong = accepted.filter(({ pair: [top, bottom], from, to }) => {
+      const [left, right] = [Math.min(from, to), Math.max(from, to)];
+      return inked(top, left, right) !== inked(top, from, top.length) || inked(bottom, left, right) !== inked(bottom, 0, to);
+    });
+    expect(accepted.length).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
   });
 });

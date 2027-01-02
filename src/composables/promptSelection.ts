@@ -63,21 +63,37 @@ export interface BufferRow {
   text: (from: number, to?: number) => string;
 }
 
-/** What xterm's `getSelection()` gives for a range selected the ordinary way, line by line. */
-function lineByLineText({ start, end }: SelectionRange, rowAt: (y: number) => BufferRow | undefined): string {
-  const rows = Array.from({ length: end.y - start.y + 1 }, (_, offset) => start.y + offset);
-  return rows
+type RowReader = (y: number) => BufferRow | undefined;
+
+const rowsOf = ({ start, end }: SelectionRange): number[] => Array.from({ length: end.y - start.y + 1 }, (_, offset) => start.y + offset);
+
+/** What xterm's `getSelection()` gives for the range when it was selected line by line. */
+const lineByLineText = (range: SelectionRange, rowAt: RowReader): string =>
+  rowsOf(range)
     .map((y) => {
       const row = rowAt(y);
-      const text = row?.text(y === start.y ? start.x : 0, y === end.y ? end.x : undefined) ?? "";
-      return y === start.y || row?.isWrapped ? text : `\n${text}`;
+      const text = row?.text(y === range.start.y ? range.start.x : 0, y === range.end.y ? range.end.x : undefined) ?? "";
+      return y === range.start.y || row?.isWrapped ? text : `\n${text}`;
     })
     .join("");
+
+/** What it gives for the same range when it was selected as a column. */
+function columnText(range: SelectionRange, rowAt: RowReader): string {
+  const left = Math.min(range.start.x, range.end.x);
+  const right = Math.max(range.start.x, range.end.x);
+  return rowsOf(range)
+    .map((y) => rowAt(y)?.text(left, right) ?? "")
+    .join("\n");
 }
 
 const normalized = (text: string): string => text.replaceAll("\u00a0", " ").replaceAll("\r\n", "\n");
 
-/** Whether the highlight is what a drag over the range covers. A column (Alt+drag) selection has the
- *  same range with other text in it, and reporting that range would delete text never highlighted. */
-export const isLineByLineSelection = (range: SelectionRange, selectedText: string, rowAt: (y: number) => BufferRow | undefined): boolean =>
-  normalized(lineByLineText(range, rowAt)) === normalized(selectedText);
+/** Whether the highlight is certainly what a drag over the range covers. xterm gives a column
+ *  (Alt+drag) selection the same range, and does not say which kind it is. So a text that reads the
+ *  same as a column is refused, even though it may be an ordinary one: where a line repeats itself
+ *  the two highlight different copies. From column 0 on, equal text is the same text. */
+export function isLineByLineSelection(range: SelectionRange, selectedText: string, rowAt: RowReader): boolean {
+  const selected = normalized(selectedText);
+  if (selected !== normalized(lineByLineText(range, rowAt))) return false;
+  return range.start.y === range.end.y || range.start.x === 0 || selected !== normalized(columnText(range, rowAt));
+}
