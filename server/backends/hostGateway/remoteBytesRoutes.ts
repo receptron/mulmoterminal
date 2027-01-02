@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import type { Express, Request, Response } from "express";
 import { REMOTE_BYTE_ROUTES } from "../../../common/remoteRoutes.js";
 import { remotePathOf } from "../../../common/remoteHosts.js";
+import { decodeDocument } from "../files/documentEncoding.js";
 import { readChunks } from "../../infra/http/readChunks.js";
 import { decideForward } from "./remoteForward.js";
 import { BYTES_SEGMENT, bytesPlan, rewriteRenderedDoc } from "./remoteBytes.js";
@@ -72,7 +73,7 @@ async function sendRendered(res: Response, remoteRes: globalThis.Response, heade
   res
     .status(remoteRes.status)
     .set(withoutLength(headers))
-    .send(rewriteRenderedDoc(Buffer.concat(chunks).toString("utf8"), hostId));
+    .send(rewriteRenderedDoc(decodeDocument(Buffer.concat(chunks)), hostId));
 }
 
 async function replayBytes(req: Request, res: Response, target: { host: RemoteHost; path: string }, fetchImpl: typeof fetch): Promise<void> {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
+import { HTML_LINK_FROM_FRAME } from "../../../common/htmlLinkMessage";
 import FilesPane from "../../../src/components/FilesPane.vue";
 import type { PaneTarget } from "../../../common/paneCommand";
 
@@ -118,6 +119,16 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     expect(panel(w).exists()).toBe(false);
     expect(hasToggle(w)).toBe(false);
     expect(editorShown(w)).toBe(false);
+  });
+
+  it("opens a link the page hands over", async () => {
+    vi.stubGlobal("navigator", { ...navigator, userActivation: { isActive: true } });
+    const w = await mountOn("report.html");
+    const source = w.find<HTMLIFrameElement>("iframe").element.contentWindow;
+    const href = "https://example.com/";
+    window.dispatchEvent(new MessageEvent("message", { data: { source: HTML_LINK_FROM_FRAME, kind: "open", href }, source }));
+    expect(open).toHaveBeenCalledWith(href, "_blank", "noopener,noreferrer");
+    vi.unstubAllGlobals();
   });
 
   // #4059. Too large to hash, so the 413's stat revision rides on the page's URL: a rewrite draws again.

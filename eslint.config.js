@@ -476,8 +476,8 @@ export default [
     // a target either — `postMessage` takes a URL and "null" is not one, so `"*"` is the only
     // spelling there is (#2157). It listens through the helper above rather than repeating the
     // source check, so what remains in that file is one `postMessage` and the reply it carries.
-    // The third is the presentHtml card answering its page (#4415), the same reply for the same reason.
-    files: ["src/utils/sharedAppPreviewChannel.ts", "src/composables/useMdPreviewScroll.ts", "src/components/presentHtmlView.ts"],
+    // The third is the host answering an HTML page it shows (#4415), the same reply for the same reason.
+    files: ["src/utils/sharedAppPreviewChannel.ts", "src/composables/useMdPreviewScroll.ts", "src/utils/htmlPageLinks.ts"],
     rules: {
       "sonarjs/post-message": "off",
     },

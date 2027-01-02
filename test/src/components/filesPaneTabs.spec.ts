@@ -442,9 +442,9 @@ describe("the Files pane's tabs (#2267)", () => {
     expect(w.find('[data-testid="files-error"]').text()).toContain("gone.png");
   });
 
-  // The Preview wire trusts its frame to hold only the server's reporter. An HTML page runs its own
-  // scripts, so while one is up nothing it posts reaches the host.
-  it("does not let an HTML page ask the host to open anything", async () => {
+  // The Markdown wire trusts its frame to hold only the server's reporter. An HTML page runs its own
+  // scripts, so while one is up nothing it posts there reaches the host.
+  it("does not let an HTML page speak on the Markdown wire", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const w = await mountPane({ tabs: [{ path: "out/report.html", showPreview: true }], activePath: "out/report.html", expanded: [] });
     clickInPreview(w, "../a.md");

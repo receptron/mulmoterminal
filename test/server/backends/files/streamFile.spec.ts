@@ -68,6 +68,24 @@ describe("streamFileToResponse", () => {
     expect(Buffer.concat(chunks).toString()).toBe(`${content}<tail>`);
   });
 
+  // A browser reads the whole page in the encoding its byte order mark names, the tail included.
+  it.each(["utf-16le", "utf-16be", "utf-8"])("sends the tail in the encoding of a %s page", async (encoding) => {
+    const file = path.join(makeTempDir("mt-stream-encoding-"), "a.html");
+    const littleEndian = Buffer.from("\ufeffpage", "utf16le");
+    const pages = new Map([
+      ["utf-16le", littleEndian],
+      ["utf-16be", Buffer.from(littleEndian).swap16()],
+      ["utf-8", Buffer.from("\ufeffpage")],
+    ]);
+    writeFileSync(file, pages.get(encoding) ?? "");
+    const { res, stream } = fakeRes(false);
+    const chunks: Buffer[] = [];
+    stream.on("data", (c: Buffer) => chunks.push(c));
+    streamFileToResponse(file, res, undefined, undefined, "<tail>");
+    await vi.waitFor(() => expect(stream.readableEnded).toBe(true), { timeout: SETTLE_TIMEOUT_MS });
+    expect(new TextDecoder(encoding).decode(Buffer.concat(chunks))).toBe("page<tail>");
+  });
+
   // Regression (#744): the read stream errored with no handler → uncaughtException and a
   // hung request. A file that can't be opened must now yield a clean 500.
   it.each(TAILS)("responds 500 when the file can't be read and nothing was sent yet (tail %s)", async (tail) => {

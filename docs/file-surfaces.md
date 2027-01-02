@@ -170,15 +170,19 @@ keeps the isolation at the cost of a second rendering path that drifts when the 
 feature — a trade taken knowingly for mermaid, and again for maths. Both are
 defensible; neither is a refactor.
 
-## An external link in an HTML page opens from the Canvas, not from the Files preview
+## An external link in an HTML page is opened by the host, not by the page
 
-Neither frame has `allow-popups`, so a page cannot open a tab itself. On the Canvas, the two routes
-that serve a presentHtml page (`/artifacts/html`, `/htmlfile`) append a script that posts a clicked
-`http://` or `https://` link to the card, and the card opens it (#4415, `common/htmlLinkMessage.ts`). The script
-takes no click until the card has answered it, so a card that opens no links leaves them as they were. The page runs its
-own scripts and can post the same message, so the card opens nothing unless the user has just acted, in
-the page or elsewhere in the app. The
-Files pane takes no message at all from an HTML page (#2269), so its route appends no script.
+Neither frame has `allow-popups`, so a page cannot open a tab itself. Every route
+that serves an HTML page (`/artifacts/html`, `/htmlfile`, `/api/files/page`, a one-file grant) appends a
+script that posts a clicked `http://` or `https://` link to the host, and the host opens it (#4415,
+`common/htmlLinkMessage.ts`, `src/utils/htmlPageLinks.ts`). The host is the presentHtml card on the Canvas and
+the Files pane in its Preview. The script takes no click until the host has answered it, so a host that
+opens no links leaves them as they were, and so does a page in a tab of its own, which has no host. The
+page runs its own scripts and can post the same message, so the host opens nothing unless the user has
+just acted, in the page or elsewhere in the app.
+
+A browser tab is all an HTML page can ask the Files pane for. What a Markdown document may ask besides,
+such as opening another file, stays on the Markdown wire, which does not hear an HTML page (#2269, below).
 
 ## An HTML page, an image, a PDF or media in the pane serves bytes, so it takes the raw route's base
 

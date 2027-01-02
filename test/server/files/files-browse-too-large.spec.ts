@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { createHash } from "node:crypto";
 import { writeFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -8,12 +9,15 @@ import { routeCall } from "../../helpers/routeCall";
 import { appRequest } from "../../helpers/appRequest.js";
 import { mountFilesBrowseRoutes, MAX_EDIT_BYTES } from "../../../server/files/files-browse";
 import { mountFilesPageRoute, servedPageUrl } from "../../../server/backends/files/filesPage.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../common/htmlLinkMessage.js";
 import type { FileIdentity } from "../../../server/files/fileIdentity.js";
 
 // #4033. The text route's 413 carries the page route's URL for the file it refused, so the pane can
 // draw a page too large to edit without building a URL of its own that could name another file.
 
 const REVISION = /^s:\d+:\d+:\d+$/;
+const digest = (text: string): string => createHash("sha256").update(text).digest("hex");
+
 describe("the text route's refusal of a file too large to edit", () => {
   const BIG_PAGE = `<!doctype html><title>BIG</title>${"x".repeat(MAX_EDIT_BYTES)}`;
 
@@ -50,7 +54,9 @@ describe("the text route's refusal of a file too large to edit", () => {
 
     const page = await text("big.html");
     expect(page.status).toBe(413);
-    expect(await (await appRequest(app)(String(page.body.pageUrl))).text()).toBe(BIG_PAGE);
+    const drawn = await (await appRequest(app)(String(page.body.pageUrl))).text();
+    // By digest: on a mismatch the report would otherwise print both pages, megabytes of them.
+    expect(digest(drawn)).toBe(digest(BIG_PAGE + HTML_LINK_REPORTER_TAG));
     expect((await text("big.md")).body).toEqual({ error: "file too large to edit", revision: expect.stringMatching(REVISION) });
     [workspace, session].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
   });
