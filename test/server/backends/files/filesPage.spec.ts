@@ -7,6 +7,7 @@ import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
 import { mountFilesPageRoute, servedPageUrl } from "../../../../server/backends/files/filesPage.js";
 import { filesPageUrl } from "../../../../common/filesPage.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../../common/htmlLinkMessage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
 // #2269. The Files pane's Preview of an HTML file. It serves file bytes, so it takes both of its
@@ -42,8 +43,7 @@ describe("the Files pane's page route", () => {
     expect(csp).toContain("sandbox allow-scripts");
     expect(csp).not.toContain("allow-same-origin");
     expect(csp).toContain("connect-src 'none'");
-    // The file and nothing after it: the pane takes no message from a page (#2269).
-    expect(await res.text()).toBe(readFileSync(path.join(session, "reports", "weekly.html"), "utf8"));
+    expect(await res.text()).toBe(readFileSync(path.join(session, "reports", "weekly.html"), "utf8") + HTML_LINK_REPORTER_TAG);
   });
 
   // The pane's version query does not name another file.

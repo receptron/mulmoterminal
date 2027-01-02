@@ -67,13 +67,16 @@ const HTML_PREVIEW_CSP = [
 // named `page.html` is refused here rather than hanging a read.
 //
 // `recheck`, when the caller has one, is its containment check asked again once the file is open, and
-// the page is then streamed from that descriptor (#3306). `tail` is markup to send after the page.
-export function sendHtmlDocument(res: Response, abs: string, recheck?: Recheck, tail?: string): void {
+// the page is then streamed from that descriptor (#3306).
+//
+// The link reporter goes after the page here for the same reason as the CSP: that CSP is what stops a
+// page opening its own links (#4415). In a tab of its own the page has no host, and it does nothing.
+export function sendHtmlDocument(res: Response, abs: string, recheck?: Recheck): void {
   if (!statFileOr404(res, abs)) return;
   const fd = recheck ? openVerifiedOr4xx(res, abs, recheck) : undefined;
   if (fd === null) return;
   setHtmlPreviewHeaders(res);
-  streamFileToResponse(abs, res, undefined, fd, tail);
+  streamFileToResponse(abs, res, undefined, fd, HTML_LINK_REPORTER_TAG);
 }
 
 function setHtmlPreviewHeaders(res: Response): void {
@@ -188,9 +191,7 @@ export function mountHtmlFileRoute(app: Express): void {
           res.status(404).json({ error: "not found" });
           return;
         }
-        // The Files pane serves its pages without the reporter: it takes no message from an HTML page, so
-        // a link handed over there would do nothing.
-        sendHtmlDocument(res, abs, undefined, HTML_LINK_REPORTER_TAG);
+        sendHtmlDocument(res, abs);
       })
       .catch(() => {
         if (!res.headersSent) res.status(404).json({ error: "not found" });

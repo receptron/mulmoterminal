@@ -1548,7 +1548,7 @@ diff. Nothing is marked for a file outside git or one not yet committed.
 **HTML pages, images, PDFs, video and audio show in the pane too.** An `.html` file has a **Preview** like a Markdown
 file: the page itself, sandboxed as presentHtml pages are — its scripts run on an opaque origin with
 no fetch/XHR; images and the curated CDN list still load, and so does an image it links beside it,
-while a relative stylesheet or script does not. An `.svg` previews as the picture it draws, a PNG, JPEG, GIF or WebP opens as the image
+while a relative stylesheet or script does not. A clicked `http(s)://` link opens in a new browser tab. An `.svg` previews as the picture it draws, a PNG, JPEG, GIF or WebP opens as the image
 rather than as "not text", a PDF opens in a frame, and a video or audio file plays with the
 browser's controls, seeking by range rather than fetching the whole file. A text file too large to edit
 says so and still offers **Open in OS**; an `.html` that large opens in its Preview alone, with no editor, wherever its Preview can load. A path to any of these clicked in terminal output opens in the pane when

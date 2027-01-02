@@ -7,6 +7,7 @@ import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
 import { mountFileGrantRoutes } from "../../../../server/backends/files/fileGrants.js";
 import { mountFilesRoutes } from "../../../../server/backends/files/files.js";
+import { HTML_LINK_REPORTER_TAG } from "../../../../common/htmlLinkMessage.js";
 import { makeTempDir } from "../../../support/tempDir";
 import { canSymlink } from "../../../support/canSymlink";
 import { sameOriginGuard } from "../../../../server/routes/same-origin-guard.js";
@@ -119,7 +120,7 @@ describe("one-file grants for a file outside the served directories", () => {
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("content-security-policy")).toContain("sandbox");
-    expect(await page.text()).toBe(readFileSync(path.join(outside, "page.html"), "utf8"));
+    expect(await page.text()).toBe(readFileSync(path.join(outside, "page.html"), "utf8") + HTML_LINK_REPORTER_TAG);
     expect((await request((body.url ?? "").replace(/page\.html$/, "secret.png"))).status).toBe(404);
   });
 
