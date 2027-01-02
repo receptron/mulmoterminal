@@ -146,8 +146,6 @@ describe("isLineByLineSelection", () => {
 
   // Every range over every pair of short rows from an alphabet small enough to repeat itself: a
   // column selection is accepted only when it highlights exactly the characters the cells would.
-  // Every range over every pair of short rows from an alphabet small enough to repeat itself: a
-  // column selection is accepted only when it highlights exactly the characters the cells would.
   it("never accepts a column that highlights other characters than the cells hold", () => {
     const accepted = everyColumnCase().filter(({ pair, from, to }) => {
       const rowAt = (y: number) => ({ isWrapped: false, text: (start: number, end?: number) => (pair[y] ?? "").slice(start, end).trimEnd() });

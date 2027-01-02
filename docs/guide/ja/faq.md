@@ -279,6 +279,7 @@ Claude の設定ファイル（`~/.claude/settings.json`、プロジェクトの
 - 従来の表示を明示的に使うなら、`~/.claude/settings.json` に `"tui": "default"` を書きます。
 - フルスクリーン表示を使うなら、`"tui": "fullscreen"` を書きます（Claude Code で `/tui fullscreen` でも
   同じです）。MulmoTerminal はそれに手を出しません。その代わり、スクロールバーと長い選択は使えません。
+  一方、Claude の入力欄でマウスで選択した文字を、Backspace か Delete で消せるようになります。
 
 どちらも、変えたあとに起動したセルから効きます。動いているセルは **エージェントを再起動** で起動し直します。
 

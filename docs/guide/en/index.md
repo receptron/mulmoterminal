@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **18.3.0 is out.** A CSV can be kept as data with a description of its columns. [Setup guide](v18.3.0.html) · 18.2.0: a link in an HTML page on the Canvas opens in a new tab, and 3D models get sound effects and an underwater look ([guide](v18.2.0.html))
+> **18.3.1 is out.** Backspace deletes the text you selected in Claude's prompt (with its fullscreen renderer), and links open from an HTML preview in Files. [Setup guide](v18.3.1.html) · 18.3.0: a CSV can be kept as data with a description of its columns ([guide](v18.3.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
