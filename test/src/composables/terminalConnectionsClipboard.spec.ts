@@ -13,6 +13,7 @@ vi.mock("@xterm/addon-clipboard", async () => (await import("../../helpers/xterm
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 import * as conn from "../../../src/composables/useTerminalConnections";
+import { isSystemClipboard } from "../../../src/composables/osc52Clipboard";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { setCopyOnSelect } from "../../../src/composables/copyOnSelect";
 
@@ -22,12 +23,12 @@ const target = (sessionId: string | null) => ({ sessionId, cwd: "/typed", devTer
 // provider only writes for "c", so the empty case must also route to the clipboard.
 describe("isSystemClipboard", () => {
   it("routes the empty selection (Claude Code's OSC 52) and explicit 'c' to the clipboard", () => {
-    expect(conn.isSystemClipboard("")).toBe(true);
-    expect(conn.isSystemClipboard("c")).toBe(true);
+    expect(isSystemClipboard("")).toBe(true);
+    expect(isSystemClipboard("c")).toBe(true);
   });
 
   it("ignores primary / select / cut-buffer selections", () => {
-    for (const sel of ["p", "s", "0", "7"]) expect(conn.isSystemClipboard(sel)).toBe(false);
+    for (const sel of ["p", "s", "0", "7"]) expect(isSystemClipboard(sel)).toBe(false);
   });
 });
 

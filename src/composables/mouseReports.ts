@@ -9,13 +9,15 @@
 //
 // The repair for both: remember which tracking modes were swallowed, and when the swallowed app
 // is in the alternate buffer, hand it the SGR report it originally asked for. Drags stay
-// selections.
+// selections; one in the input box is reported only when the user deletes it (./promptSelection).
 
-const WHEEL_TRACKING_MODES = new Set([1000, 1001, 1002, 1003]);
+export const ANY_MOTION_TRACKING_MODE = 1003;
+const WHEEL_TRACKING_MODES = new Set([1000, 1001, 1002, ANY_MOTION_TRACKING_MODE]);
 const SGR_ENCODING_MODE = 1006;
 const WHEEL_UP_BUTTON = 64;
 const WHEEL_DOWN_BUTTON = 65;
 const MAIN_BUTTON = 0;
+const MAIN_BUTTON_MOTION = 32;
 // A press and release within this distance is a click, not a drag: it absorbs the pointer drift
 // of an ordinary click without swallowing the start of a real selection.
 const CLICK_SLOP_PX = 3;
@@ -169,6 +171,15 @@ export function flushWheelResidual(ticker: WheelTicker): number {
  *  which of the two a TUI acts on is its own choice — a real terminal delivers both. */
 export function clickReportSequences(col: number, row: number): [string, string] {
   return [sgrReport(MAIN_BUTTON, col, row), sgrReport(MAIN_BUTTON, col, row, true)];
+}
+
+/** A main-button drag between two 1-based cells, in the order a real terminal reports it. */
+export function dragReportSequences(from: GridCell, to: GridCell): { press: string; motion: string; release: string } {
+  return {
+    press: sgrReport(MAIN_BUTTON, from.col, from.row),
+    motion: sgrReport(MAIN_BUTTON_MOTION, to.col, to.row),
+    release: sgrReport(MAIN_BUTTON, to.col, to.row, true),
+  };
 }
 
 export interface PointerPosition {
