@@ -13,6 +13,8 @@ CSP stay as they are, and the Markdown wire, which can open another file, still 
 ## Fix
 - `sendHtmlDocument` appends the link reporter itself, so the page route and a one-file grant (a page
   outside the cell's folder) send it as presentHtml's mounts do.
+- The script goes out in the encoding of the page's byte order mark: a UTF-16 page showed a UTF-8 one as
+  garbage at its end.
 - `src/utils/htmlPageLinks.ts`: the host side, lifted out of `presentHtmlView.ts` and used by both.
 - `useFilesPreviewWire.ts`: listens to the frame for links only while an HTML file is in it.
 
@@ -24,3 +26,4 @@ CSP stay as they are, and the Markdown wire, which can open another file, still 
 - The pane: answers and opens for an HTML page; not without a gesture, for another window or scheme, or
   while another kind of file is shown; a page still reaches nothing on the Markdown wire.
 - The page route and the grant: the page's bytes, then the script.
+- The stream: the text after the file is in the file's encoding.
