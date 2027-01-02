@@ -68,7 +68,7 @@ describe("lastBoundaryBefore", () => {
     const found = await lastBoundaryBefore((from, to) => (reads.push(from), read(from, to)), content.length, 500);
     expect(found?.last?.boundary).toBe("started");
     expect(reads.length).toBeGreaterThan(50);
-    expect(reads.at(-1)).toBeGreaterThan(before.length - 500);
+    expect(Math.min(...reads)).toBeGreaterThan(before.length - 500);
   });
 
   it("keeps the record the offset falls inside of, when it is longer than a chunk", async () => {
