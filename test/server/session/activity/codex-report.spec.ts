@@ -1,10 +1,10 @@
 // @vitest-environment node
 // A rollout that grows counts as a report of its session, with no turn boundary in what was added (#4387).
 import { describe, it, expect, vi, afterAll } from "vitest";
-import { appendFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, promises as fs, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { trackCodexActivity } from "../../../../server/session/activity/codex-activity-track";
+import { readRolloutOf, trackCodexActivity } from "../../../../server/session/activity/codex-activity-track";
 
 const ID = "66666666-6666-4666-8666-666666666666";
 const record = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
@@ -62,5 +62,42 @@ describe("a codex rollout that grows", () => {
     expect(id).toBe(ID);
     expect(told).toBeGreaterThanOrEqual(agoMs - 1000);
     expect(told).toBeLessThan(agoMs * 2);
+  });
+});
+
+describe("a codex rollout replaced while it is read", () => {
+  it("is read to the end as the file it was", async () => {
+    const file = path.join(dir, "replaced.jsonl");
+    writeFileSync(file, "first half, second half");
+    const read = await readRolloutOf(file)(async (readSlice) => {
+      const first = await readSlice(0, 12);
+      renameSync(file, `${file}.old`);
+      writeFileSync(file, "another file altogether");
+      return [first, await readSlice(12, 23)];
+    });
+    expect(read).toEqual(["first half, ", "second half"]);
+  });
+});
+
+describe("a codex rollout that cannot be read", () => {
+  it.each([
+    ["says which session is no longer followed, and why", "EIO", 1],
+    ["says nothing when the file is gone", "ENOENT", 0],
+  ])("%s", async (_name, code, lines) => {
+    const file = path.join(dir, `${code}.jsonl`);
+    writeFileSync(file, record);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const open = vi.spyOn(fs, "open").mockRejectedValue(Object.assign(new Error(`${code}: no read`), { code }));
+    try {
+      track(file, { startAtEnd: true, restoreOpenTurn: true });
+      await vi.waitFor(() => expect(open).toHaveBeenCalled());
+      await new Promise((resolve) => setImmediate(resolve));
+      const told = error.mock.calls.map(([line]) => String(line));
+      expect(told).toHaveLength(lines);
+      told.forEach((line) => [ID, file, "no read"].forEach((part) => expect(line).toContain(part)));
+    } finally {
+      open.mockRestore();
+      error.mockRestore();
+    }
   });
 });

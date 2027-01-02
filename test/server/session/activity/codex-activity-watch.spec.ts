@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { watchCodexActivity, type CodexActivityDeps } from "../../../../server/session/activity/codex-activity-watch.js";
+import { watchCodexActivity as watchRollout, type CodexActivityDeps } from "../../../../server/session/activity/codex-activity-watch.js";
+import { ROLLOUT_CHUNK_BYTES, type ReadSlice } from "../../../../server/session/activity/codex-rollout-scan.js";
 import type { CodexTurnBoundary } from "../../../../server/agents/codex/codex-activity.js";
+
+type FakeDeps = Omit<CodexActivityDeps, "readRollout"> & { readSlice: ReadSlice };
+const watchCodexActivity = ({ readSlice, ...deps }: FakeDeps) => watchRollout({ ...deps, readRollout: (scan) => scan(readSlice) });
 
 const line = (o: unknown) => JSON.stringify(o);
 const started = (turnId = "t1") => line({ type: "event_msg", payload: { type: "task_started", turn_id: turnId } }) + "\n";
@@ -17,7 +21,7 @@ function harness(initial: string, startAtEnd: boolean, restoreOpenTurn = false) 
   const appendAtTick: Map<number, string> = new Map();
   let missing = false;
 
-  const deps: CodexActivityDeps = {
+  const deps: FakeDeps = {
     fileSize: async () => (missing ? null : Buffer.byteLength(content)),
     readSlice: async (from, to) => Buffer.from(content).subarray(from, to).toString(),
     onBoundary: (b) => boundaries.push(b),
@@ -162,7 +166,7 @@ describe("watchCodexActivity", () => {
     const skipped: CodexTurnBoundary[] = [];
     let isAlive = true;
     const { deps } = harness(started("old") + complete("old"), true, true);
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       isAlive = false;
       return deps.readSlice(from, to);
     };
@@ -176,7 +180,7 @@ describe("watchCodexActivity", () => {
     const count = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
     const h = harness(complete("old") + count.slice(0, 20), true, true);
     h.appendAt(2, count.slice(20));
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       isAlive = from === 0;
       return h.deps.readSlice(from, to);
     };
@@ -191,7 +195,7 @@ describe("watchCodexActivity", () => {
     h.appendAt(1, started());
     h.appendAt(2, complete());
     let reads = 0;
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       reads += 1;
       isAlive = reads < 2;
       return h.deps.readSlice(from, to);
@@ -206,7 +210,7 @@ describe("watchCodexActivity", () => {
     const h = harness("", false);
     h.appendAt(1, complete());
     let grew = 0;
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       isAlive = false;
       return h.deps.readSlice(from, to);
     };
@@ -245,12 +249,31 @@ describe("watchCodexActivity", () => {
     expect(boundaries).toEqual(expected);
   });
 
+  it("replays nothing of a file cut short while it was read backwards", async () => {
+    // Inside the last chunk, so that every read after the cut is one the file still holds.
+    const cutTo = complete("old") + "\n".repeat(ROLLOUT_CHUNK_BYTES);
+    const h = harness(cutTo + "\n".repeat(ROLLOUT_CHUNK_BYTES / 2) + started("new").slice(0, 25), true, true);
+    const skipped: CodexTurnBoundary[] = [];
+    let isCut = false;
+    const now = (content: number) => (isCut ? Buffer.byteLength(cutTo) : content);
+    const readSlice: ReadSlice = async (from, to) => {
+      if (to > now(Infinity)) return null;
+      const slice = await h.deps.readSlice(from, to);
+      isCut = true;
+      return slice;
+    };
+    const fileSize = async () => now((await h.deps.fileSize()) ?? 0);
+    await watchCodexActivity({ ...h.deps, readSlice, fileSize, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(h.boundaries).toEqual([]);
+    expect(skipped).toEqual(["completed"]);
+  });
+
   it("takes an end written while the skipped content was read again as news", async () => {
     const skipped: CodexTurnBoundary[] = [];
     let reads = 0;
     const h = harness(started("old"), true, true);
     h.appendAt(1, complete("old"));
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       reads += 1;
       return reads === 1 ? null : h.deps.readSlice(from, to);
     };
@@ -287,7 +310,7 @@ describe("watchCodexActivity", () => {
     const h = harness(complete("old") + started("new").slice(0, 20), true, true);
     h.appendAt(2, "\n");
     h.appendAt(3, "\n");
-    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+    const readSlice: ReadSlice = async (from, to) => {
       reads += 1;
       return reads === 2 ? null : h.deps.readSlice(from, to);
     };
@@ -324,7 +347,7 @@ describe("watchCodexActivity", () => {
     let alive = true;
     const boundaries: CodexTurnBoundary[] = [];
     let content = "";
-    const deps: CodexActivityDeps = {
+    const deps: FakeDeps = {
       fileSize: async () => Buffer.byteLength(content),
       readSlice: async (from, to) => Buffer.from(content).subarray(from, to).toString(),
       onBoundary: (b) => boundaries.push(b),
@@ -337,6 +360,22 @@ describe("watchCodexActivity", () => {
     };
     await watchCodexActivity(deps);
     expect(boundaries).toEqual([]);
+  });
+});
+
+describe("a rollout too large for one read", () => {
+  const big = `${JSON.stringify({ type: "response_item", payload: { text: "x".repeat(1000) } })}\n`.repeat((3 * ROLLOUT_CHUNK_BYTES) / 1000);
+
+  it.each([
+    ["what a reattach passes over", started() + big, ""],
+    ["what one poll finds", "\n", started() + big],
+  ])("is asked for in chunks: %s", async (_what, initial, appended) => {
+    const h = harness(initial, true, true);
+    h.appendAt(1, appended);
+    const asked: number[] = [];
+    await watchCodexActivity({ ...h.deps, readSlice: (from, to) => (asked.push(to - from), h.deps.readSlice(from, to)) });
+    expect(h.boundaries).toEqual(["started"]);
+    expect(Math.max(...asked)).toBe(ROLLOUT_CHUNK_BYTES);
   });
 });
 

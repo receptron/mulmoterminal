@@ -6,9 +6,11 @@
 import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown.js";
 import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 import { promises as fs } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
+import type { ReadRollout, ReadSlice } from "./codex-rollout-scan.js";
 import { activity, activityStateHydrated, lastHookEvent } from "../registry.js";
 import { blockedOnDialog } from "./activity-transition.js";
 import { noteTurnHeard, restoredWorkingAt } from "./restored-working.js";
@@ -16,7 +18,7 @@ import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { noteFinishedTurn } from "./finished-while-down.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
-import { messageOf } from "../../errors.js";
+import { hasErrnoCode, messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
   /** Is this session the user's actively-viewed pane? Suppresses the attention flag. */
@@ -39,19 +41,25 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
 
 // A read may bring less than was asked for. Taken for the whole, what is there could end on a turn that is long over.
 // Null when the file has got shorter than that: the range is to be asked for again.
-export const readSliceOf =
-  (file: string) =>
-  async (from: number, to: number): Promise<string | null> => {
+const readSliceOf =
+  (handle: FileHandle): ReadSlice =>
+  async (from, to) => {
+    const buf = Buffer.alloc(to - from);
+    let filled = 0;
+    while (filled < buf.length) {
+      const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
+      if (bytesRead === 0) return null;
+      filled += bytesRead;
+    }
+    return buf.toString("utf8");
+  };
+
+export const readRolloutOf =
+  (file: string): ReadRollout =>
+  async (scan) => {
     const handle = await fs.open(file, "r");
     try {
-      const buf = Buffer.alloc(to - from);
-      let filled = 0;
-      while (filled < buf.length) {
-        const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
-        if (bytesRead === 0) return null;
-        filled += bytesRead;
-      }
-      return buf.toString("utf8");
+      return await scan(readSliceOf(handle));
     } finally {
       await handle.close();
     }
@@ -132,6 +140,13 @@ async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBo
   if (wasAsking && openDialogsOf(sessionId).length === 0) lastHookEvent.set(sessionId, ENDED_WHILE_DOWN_EVENT);
 }
 
+// A rollout that vanishes mid-session just stops reporting. Anything else leaves the cell's flags frozen for the
+// rest of the session, and this line is the only sign of it.
+const logTailFailure = (sessionId: string, file: string, err: unknown): void => {
+  if (hasErrnoCode(err) && err.code === "ENOENT") return;
+  console.error(`[codex-activity] stopped following session ${sessionId} (${file}): ${messageOf(err)}`);
+};
+
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a
 // resumed rollout's history — replaying it would flag the cell from turns that finished
 // days ago. `restoreOpenTurn` is the reattach exception to that skip: a turn the file
@@ -144,7 +159,7 @@ export function trackCodexActivity(
 ): void {
   watchCodexActivity({
     fileSize: sizeOf(file),
-    readSlice: readSliceOf(file),
+    readRollout: readRolloutOf(file),
     onAppended: () => deps.noteReport?.(sessionId),
     onSkipping: () => void noteLastWrite(sessionId, file, deps),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
@@ -153,5 +168,5 @@ export function trackCodexActivity(
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  }).catch(() => {}); // a rollout that vanishes mid-session just stops reporting
+  }).catch((err) => logTailFailure(sessionId, file, err));
 }
