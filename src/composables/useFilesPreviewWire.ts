@@ -15,15 +15,22 @@ interface PreviewedFile {
   previewToken: ComputedRef<string | null>;
 }
 
+interface PreviewHost {
+  cwd: () => string | null;
+  /** Whether the Preview frame is on screen. */
+  frameShown: () => boolean;
+}
+
 /** Called from setup: the frame is the template's `ref="previewFrame"`. */
-export function useFilesPreviewWire(file: PreviewedFile, openLink: (href: string) => void, cwd: () => string | null): MdPreviewScroll {
+export function useFilesPreviewWire(file: PreviewedFile, openLink: (href: string) => void, { cwd, frameShown }: PreviewHost): MdPreviewScroll {
   const { t } = useI18n();
   const previewFrame = useTemplateRef<HTMLIFrameElement>("previewFrame");
   const frameShowing = (kind: FilePreviewKind): HTMLIFrameElement | null => (file.previewKind.value === kind ? previewFrame.value : null);
-  // An HTML page's external links, on a wire of their own (#4415): all it can ask for is a browser tab.
+  // An HTML page's external links, on a wire of their own (#4415), while the page is on screen. Which page
+  // is in the frame is not asked: a browser tab is all any of them can ask for.
   let stopOpeningLinks = (): void => {};
   onMounted(() => {
-    stopOpeningLinks = openLinksFromPage(() => frameShowing("html"));
+    stopOpeningLinks = openLinksFromPage(() => (frameShown() ? frameShowing("html") : null));
   });
   onBeforeUnmount(() => stopOpeningLinks());
   // The wire hears the frame only while a MARKDOWN document was put in it: that document's one script

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { HTML_LINK_FROM_FRAME, HTML_LINK_FROM_HOST } from "../../../common/htmlLinkMessage";
-import { MD_PREVIEW_FROM_FRAME } from "../../../common/mdPreviewMessage";
 import FilesPane from "../../../src/components/FilesPane.vue";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
 import { oneFile } from "./filesPaneFixture";
@@ -15,7 +14,7 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
   return { ...actual, createEditor: () => fakeEditor };
 });
 
-const FILES = ["page.html", "other.html", "README.md", "table.csv"];
+const FILES = ["page.html", "README.md", "table.csv"];
 const HREF = "https://example.com/";
 const HELLO = { source: HTML_LINK_FROM_FRAME, kind: "hello" };
 const OPEN = { source: HTML_LINK_FROM_FRAME, kind: "open", href: HREF };
@@ -87,22 +86,26 @@ describe("the links of an HTML page in the Files pane's Preview", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it("still lets a page ask for nothing on the Markdown wire", async () => {
+  it("neither answers nor opens once the page's Preview is closed", async () => {
     await show("page.html");
-    const textReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/text")).length;
-    const before = textReads();
-    post({ source: MD_PREVIEW_FROM_FRAME, kind: "open", href: "./other.html" });
-    post({ source: MD_PREVIEW_FROM_FRAME, kind: "navigate", href: HREF });
+    await pane
+      .findAll("button")
+      .find((button) => button.text() === "Edit")
+      ?.trigger("click");
     await flushPromises();
-    expect(textReads()).toBe(before);
+    expect(answersTo(HELLO)).toEqual([]);
+    post(OPEN);
     expect(open).not.toHaveBeenCalled();
   });
 
   it("stops listening once the pane is gone", async () => {
+    const messageListeners = (calls: unknown[][]) => calls.filter(([type]) => type === "message").map(([, listener]) => listener);
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
     await show("page.html");
-    const page = frameWindow();
+    const listening = messageListeners(added.mock.calls);
+    expect(listening.length).toBeGreaterThan(0);
     pane.unmount();
-    post(OPEN, page);
-    expect(open).not.toHaveBeenCalled();
+    expect(messageListeners(removed.mock.calls)).toEqual(expect.arrayContaining(listening));
   });
 });

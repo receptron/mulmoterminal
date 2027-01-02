@@ -207,7 +207,7 @@ const editorHost = ref<HTMLDivElement>();
 
 // Preview is an iframe the pane cannot read into, so where the reader is in it arrives by message
 // from the document's own reporter — and goes back the same way when that document reloads.
-const previewScroll = useFilesPreviewWire(file, openPreviewLink, () => props.cwd);
+const previewScroll = useFilesPreviewWire(file, openPreviewLink, { cwd: () => props.cwd, frameShown: () => previewFrameShown.value });
 
 // A Markdown file's headings, to go to one in the editor or the Preview (#2576).
 const outline = useFileOutline({ editor: file.editor, showPreview, goToPreviewHeading: previewScroll.goToHeading });
