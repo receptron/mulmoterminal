@@ -38,8 +38,10 @@ export function promptRows(lines: readonly string[], cursorRow: number): { top: 
 
 /** A selection's cells on the screen, or null when it is empty or reaches outside it. */
 export function selectedCells(range: SelectionRange, viewportTop: number, cols: number, rows: number): SelectedCells | null {
-  const first: GridCell = { col: range.start.x + 1, row: range.start.y - viewportTop + 1 };
-  // An end at column 0 is the end of the row above: nothing of its own row is selected.
+  // xterm puts a boundary after the last column as well as before the first: a start there selects
+  // nothing of its own row, and neither does an end at column 0.
+  const startRow = range.start.y - viewportTop + 1;
+  const first: GridCell = range.start.x >= cols ? { col: 1, row: startRow + 1 } : { col: range.start.x + 1, row: startRow };
   const last: GridCell =
     range.end.x === 0 ? { col: cols, row: range.end.y - viewportTop } : { col: Math.min(range.end.x, cols), row: range.end.y - viewportTop + 1 };
   const isEmpty = last.row < first.row || (last.row === first.row && last.col < first.col);
@@ -54,11 +56,28 @@ export function isInPrompt(cells: SelectedCells, lines: readonly string[], curso
   return box !== null && cells.first.row - 1 >= box.top && cells.last.row - 1 <= box.bottom;
 }
 
-const asPlainSpaces = (text: string): string => text.replaceAll("\u00a0", " ");
-
-/** Whether the selection runs on to the end of its first row, as reported cells would. A column
- *  (Alt+drag) selection of several rows does not, and reporting it would delete text not selected. */
-export function isLinearSelection(cells: SelectedCells, selectedText: string, firstRowRest: string): boolean {
-  if (cells.first.row === cells.last.row) return true;
-  return asPlainSpaces(selectedText).startsWith(asPlainSpaces(firstRowRest).trimEnd());
+/** One buffer row: the text between two columns with the blanks after it dropped, and whether the row
+ *  carries on the one above it. */
+export interface BufferRow {
+  isWrapped: boolean;
+  text: (from: number, to?: number) => string;
 }
+
+/** What xterm's `getSelection()` gives for a range selected the ordinary way, line by line. */
+function lineByLineText({ start, end }: SelectionRange, rowAt: (y: number) => BufferRow | undefined): string {
+  const rows = Array.from({ length: end.y - start.y + 1 }, (_, offset) => start.y + offset);
+  return rows
+    .map((y) => {
+      const row = rowAt(y);
+      const text = row?.text(y === start.y ? start.x : 0, y === end.y ? end.x : undefined) ?? "";
+      return y === start.y || row?.isWrapped ? text : `\n${text}`;
+    })
+    .join("");
+}
+
+const normalized = (text: string): string => text.replaceAll("\u00a0", " ").replaceAll("\r\n", "\n");
+
+/** Whether the highlight is what a drag over the range covers. A column (Alt+drag) selection has the
+ *  same range with other text in it, and reporting that range would delete text never highlighted. */
+export const isLineByLineSelection = (range: SelectionRange, selectedText: string, rowAt: (y: number) => BufferRow | undefined): boolean =>
+  normalized(lineByLineText(range, rowAt)) === normalized(selectedText);

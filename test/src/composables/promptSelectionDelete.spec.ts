@@ -1,6 +1,6 @@
 // The handler on a REAL xterm: that its selection coordinates mean what ./promptSelection assumes is
 // the part a test of the rules alone cannot show (#4427).
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import { makePromptSelectionDeleteHandler, type DeleteKeyEvent } from "../../../src/composables/promptSelectionDelete";
 
@@ -82,6 +82,15 @@ describe("Backspace on a selection in the input box", () => {
   });
 });
 
+it("reports text that wraps by itself onto the next row", async () => {
+  const { term, sent, press } = await setup(`❯ ${"a".repeat(COLS)}`);
+  const wrappedFrom = PROMPT_ROW - 1; // the extra row scrolls the screen up by one
+  term.select(COLS - 2, wrappedFrom, 4);
+  expect(term.getSelection()).toBe("aaaa");
+  press();
+  expect(sent.slice(0, 2)).toEqual([`\x1b[<0;${COLS - 1};4M`, "\x1b[<32;2;5M"]);
+});
+
 describe("leaves the key alone", () => {
   const selectWord = (term: Terminal) => term.select(6, PROMPT_ROW, 5);
 
@@ -101,5 +110,58 @@ describe("leaves the key alone", () => {
     expect(press(key)).toEqual({ passedOn: true, prevented: false });
     expect(sent).toEqual([]);
     expect(term.hasSelection()).toBe(hadSelection);
+  });
+});
+
+// Real mouse gestures: a column selection only exists as one, `select()` cannot make it.
+describe("a selection whose shape the reported cells cannot carry", () => {
+  const CELL_PX = 10;
+  const MEASURED_CHARS = 32; // xterm measures a run of this many to get one cell's width
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(CELL_PX * MEASURED_CHARS);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(CELL_PX);
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const PROMPT = "❯ abcde";
+
+  async function dragOver(from: [number, number], to: [number, number], altKey: boolean) {
+    const setUp = await setup(PROMPT);
+    const screen = setUp.term.element?.querySelector<HTMLElement>(".xterm-screen");
+    if (!screen) throw new Error("xterm did not create .xterm-screen");
+    screen.getBoundingClientRect = () => new DOMRect(0, 0, COLS * CELL_PX, ROWS * CELL_PX);
+    const fire = (target: EventTarget, type: string, [col, row]: [number, number]) =>
+      target.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          detail: 1,
+          altKey,
+          clientX: col * CELL_PX + 1,
+          clientY: row * CELL_PX + 1,
+        }),
+      );
+    fire(screen, "mousedown", from);
+    fire(document, "mousemove", to);
+    fire(document, "mouseup", to);
+    return setUp;
+  }
+
+  it.each<[string, [number, number], [number, number]]>([
+    ["rightwards", [4, PROMPT_ROW], [7, PROMPT_ROW + 1]],
+    ["leftwards to the first column", [4, PROMPT_ROW], [0, PROMPT_ROW + 1]],
+  ])("is not reported for a column drag %s", async (_name, from, to) => {
+    const { term, sent, press } = await dragOver(from, to, true);
+    expect(term.hasSelection()).toBe(true);
+    expect(press()).toEqual({ passedOn: true, prevented: false });
+    expect(sent).toEqual([]);
+  });
+
+  it("is reported for the same drag without Alt", async () => {
+    const { sent, press } = await dragOver([4, PROMPT_ROW], [7, PROMPT_ROW + 1], false);
+    press();
+    expect(sent).toHaveLength(4);
   });
 });

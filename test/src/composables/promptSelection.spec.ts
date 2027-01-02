@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { appOwnsMouse, isInPrompt, isLinearSelection, promptRows, selectedCells } from "../../../src/composables/promptSelection";
+import { appOwnsMouse, isInPrompt, isLineByLineSelection, promptRows, selectedCells } from "../../../src/composables/promptSelection";
 
 const COLS = 20;
 const ROWS = 8;
@@ -58,7 +58,12 @@ describe("selectedCells", () => {
     expect(selectedCells({ start: { x: 2, y: 4 }, end: { x: 0, y: 5 } }, 0, COLS, ROWS)?.last).toEqual({ col: COLS, row: 5 });
   });
 
+  it("reads a start after the last column as the start of the row below", () => {
+    expect(selectedCells({ start: { x: COLS, y: 4 }, end: { x: 7, y: 5 } }, 0, COLS, ROWS)).toEqual({ first: { col: 1, row: 6 }, last: { col: 7, row: 6 } });
+  });
+
   it.each([
+    ["empty after the last column", { start: { x: COLS, y: 4 }, end: { x: COLS, y: 4 } }, 0],
     ["empty", { start: { x: 3, y: 4 }, end: { x: 3, y: 4 } }, 0],
     ["empty at column 0", { start: { x: 0, y: 4 }, end: { x: 0, y: 4 } }, 0],
     ["above the viewport", { start: { x: 0, y: 4 }, end: { x: 3, y: 6 } }, 5],
@@ -82,18 +87,31 @@ describe("isInPrompt", () => {
   });
 });
 
-describe("isLinearSelection", () => {
-  const twoRows = { first: { col: 3, row: 5 }, last: { col: 5, row: 6 } };
+describe("isLineByLineSelection", () => {
+  const rows = ["❯\u00a0abcde", "  XYZ12rest", "  tail"];
+  const reader =
+    (wrappedRow?: number) =>
+    (y: number): { isWrapped: boolean; text: (from: number, to?: number) => string } | undefined => {
+      const row = rows[y];
+      return row === undefined ? undefined : { isWrapped: y === wrappedRow, text: (from, to) => row.slice(from, to).trimEnd() };
+    };
+  const range = { start: { x: 4, y: 0 }, end: { x: 7, y: 1 } };
 
-  it("holds for any selection on one row", () => {
-    expect(isLinearSelection({ first: { col: 3, row: 5 }, last: { col: 5, row: 5 } }, "fir", "first row")).toBe(true);
+  it.each([
+    ["one row", { start: { x: 2, y: 0 }, end: { x: 4, y: 0 } }, "ab", undefined],
+    ["two rows", range, "cde\n  XYZ12", undefined],
+    ["two rows, as Windows joins them", range, "cde\r\n  XYZ12", undefined],
+    ["a row that wraps onto the next", range, "cde  XYZ12", 1],
+    ["three rows", { start: { x: 0, y: 0 }, end: { x: 4, y: 2 } }, "❯ abcde\n  XYZ12rest\n  ta", undefined],
+  ])("holds for %s", (_name, selected, text, wrappedRow) => {
+    expect(isLineByLineSelection(selected, text, reader(wrappedRow))).toBe(true);
   });
 
-  it("holds when the first row is selected to its end, whatever kind of space it holds", () => {
-    expect(isLinearSelection(twoRows, "first row\n  sec", "first\u00a0row  ")).toBe(true);
-  });
-
-  it("fails for a column selection", () => {
-    expect(isLinearSelection(twoRows, "fir\nsec", "first row")).toBe(false);
+  it.each([
+    ["short of the first row's end", range, "c\nZ12"],
+    ["reaching it, without the next row's start", range, "cde\nZ12"],
+    ["dragged back to the first column", { start: { x: 4, y: 0 }, end: { x: 0, y: 1 } }, "❯ ab\n  XY"],
+  ])("fails for a column %s", (_name, selected, text) => {
+    expect(isLineByLineSelection(selected, text, reader())).toBe(false);
   });
 });

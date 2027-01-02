@@ -745,7 +745,7 @@ survive (tmux itself is gone). Command-cell scripts are ephemeral and not persis
 
 **Deleting selected text in Claude's prompt** works with Claude Code's full-screen renderer
 (`"tui": "fullscreen"` in Claude's settings): select text in the input box with the mouse, then
-press Backspace or Delete. The clipboard is left alone. With Claude's other renderer, which
+press Backspace or Delete. Deleting copies nothing. With Claude's other renderer, which
 MulmoTerminal uses unless you chose one, Claude takes no mouse input and the key deletes one
 character at the cursor.
 

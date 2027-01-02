@@ -3,7 +3,7 @@
 // then is the app told of it.
 import type { Terminal } from "@xterm/xterm";
 import { dragReportSequences } from "./mouseReports";
-import { appOwnsMouse, isInPrompt, isLinearSelection, selectedCells, type SelectedCells } from "./promptSelection";
+import { appOwnsMouse, isInPrompt, isLineByLineSelection, selectedCells, type BufferRow, type SelectedCells } from "./promptSelection";
 
 const DELETE_KEY_BYTES: ReadonlyMap<string, string> = new Map([
   ["Backspace", "\x7f"],
@@ -23,14 +23,20 @@ const screenLines = (term: Terminal): string[] => {
   return Array.from({ length: term.rows }, (_, row) => buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? "");
 };
 
+const rowReader =
+  (term: Terminal) =>
+  (y: number): BufferRow | undefined => {
+    const line = term.buffer.active.getLine(y);
+    return line && { isWrapped: line.isWrapped, text: (from, to) => line.translateToString(true, from, to) };
+  };
+
 function selectedPromptCells(term: Terminal): SelectedCells | null {
   const range = term.getSelectionPosition();
   const buffer = term.buffer.active;
   if (!range || buffer.type !== "alternate") return null;
   const cells = selectedCells(range, buffer.viewportY, term.cols, term.rows);
   if (!cells || !isInPrompt(cells, screenLines(term), buffer.cursorY)) return null;
-  const firstRowRest = buffer.getLine(range.start.y)?.translateToString(true, range.start.x) ?? "";
-  return isLinearSelection(cells, term.getSelection(), firstRowRest) ? cells : null;
+  return isLineByLineSelection(range, term.getSelection(), rowReader(term)) ? cells : null;
 }
 
 /** Answers like xterm's custom key handler: false when the key was handled here. */

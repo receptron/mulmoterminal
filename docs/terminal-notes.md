@@ -228,8 +228,9 @@ change one and change the other (#834).
   - **Only a selection inside the input box is reported**, found as the rows between the two borders
     around the cursor. Claude copies one in the conversation on the keypress itself. With no borders
     found, nothing is reported and the key does what it did before.
-  - A column (Alt+drag) selection over several rows is not reported: the cells would name more text
-    than was highlighted.
+  - **The highlighted text must be what the reported cells hold**, compared whole. A column (Alt+drag,
+    not on a Mac) selection has the same range as an ordinary one with less text in it, and Claude
+    would delete the difference.
 - The swallowed modes are per-session and cleared on `term.reset()`.
 - xterm exposes no pixel-to-cell mapping, so cell coordinates are derived from `.xterm-screen`'s
   own box. Reaching into `_core._renderService.dimensions` instead would need an `any`.
