@@ -216,6 +216,20 @@ change one and change the other (#834).
     first click of a double-click still reports: nothing is selected yet.);
   - a **link is under the pointer** — xterm marks the screen element `xterm-cursor-pointer` while
     a link is hovered, and that click already has an owner (the link's activate handler).
+- **Deleting a selection in Claude's input box reports the drag late** (#4427,
+  `promptSelection.ts` / `promptSelectionDelete.ts`). The drag stays a browser selection; Backspace
+  or Delete then sends press, motion, the key, release. Four things it depends on:
+  - **The key goes before the release.** Claude Code copies a selection when the button comes up, so
+    the usual order would replace the clipboard with the text being deleted.
+  - **The gate is mode 1003, not 1000/1002.** tmux runs with `mouse on` and asks for button tracking
+    for every pane, a shell included, and a drag reported to a pane that wants none puts it in
+    copy-mode. It asks for 1003 only when the pane's own program did. Claude's default renderer asks
+    for no mouse, so there Backspace still takes one character, as in any terminal.
+  - **Only a selection inside the input box is reported**, found as the rows between the two borders
+    around the cursor. Claude copies one in the conversation on the keypress itself. With no borders
+    found, nothing is reported and the key does what it did before.
+  - A column (Alt+drag) selection over several rows is not reported: the cells would name more text
+    than was highlighted.
 - The swallowed modes are per-session and cleared on `term.reset()`.
 - xterm exposes no pixel-to-cell mapping, so cell coordinates are derived from `.xterm-screen`'s
   own box. Reaching into `_core._renderService.dimensions` instead would need an `any`.

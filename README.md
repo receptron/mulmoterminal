@@ -743,6 +743,12 @@ server does.
 before. An explicit close (a cell's ✕) ends the tmux session; a machine reboot does not
 survive (tmux itself is gone). Command-cell scripts are ephemeral and not persisted.
 
+**Deleting selected text in Claude's prompt** works with Claude Code's full-screen renderer
+(`"tui": "fullscreen"` in Claude's settings): select text in the input box with the mouse, then
+press Backspace or Delete. The clipboard is left alone. With Claude's other renderer, which
+MulmoTerminal uses unless you chose one, Claude takes no mouse input and the key deletes one
+character at the cursor.
+
 **Scrolling back can put a pane in tmux's copy-mode.** A program that does not handle the mouse
 itself — a shell, or Codex's normal screen — scrolls through tmux: a wheel-up or a drag enters
 copy-mode, where keys move through the history instead of reaching the program. While a pane is

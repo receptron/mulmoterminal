@@ -34,8 +34,10 @@ import { attachMayTakeFocus } from "./sortEntrantFocus";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { ClipboardAddon, type IClipboardProvider } from "@xterm/addon-clipboard";
+import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { clipboardProvider } from "./osc52Clipboard";
+import { makePromptSelectionDeleteHandler } from "./promptSelectionDelete";
 import { guardMouseClicks, guardMouseTracking, type WheelScrollControl } from "./terminalMouseInput";
 import { getTerminalScrollSpeed } from "./useTerminalScrollSpeed";
 import { getTerminalUnicodeVersion, getTerminalWidthTable } from "./terminalUnicodeVersion";
@@ -91,10 +93,13 @@ export interface ConnTarget extends Pick<ConnTargetUrlInput, "agent" | "launch" 
   opened?: boolean;
 }
 
+/** Whether Claude Code is the program in the cell, a grid cell (`devTerminal`) included. */
+export const runsClaude = (t: ConnTarget): boolean => !t.command && !t.launcher && (t.agent ?? "claude") === "claude";
+
 // The `terminalSubmit` mapping describes the user's CLAUDE binding, so it only applies to
 // Claude cells. A launcher / another agent / command / dev-terminal cell is a shell or another TUI
 // where a bare Enter must stay xterm's native \r — a reversed setting must not rewrite it.
-export const isClaudeTarget = (t: ConnTarget): boolean => !t.devTerminal && !t.command && !t.launcher && (t.agent ?? "claude") === "claude";
+export const isClaudeTarget = (t: ConnTarget): boolean => !t.devTerminal && runsClaude(t);
 
 // The submit/newline byte mapping in effect for one connection: the user's `terminalSubmit`
 // setting for a Claude cell, the standard binding for everything else. Used by the keyboard
@@ -255,27 +260,6 @@ function setStatus(c: Conn, s: ConnStatus) {
   if (s !== "connected") c.holdsSession = false;
 }
 
-// Claude Code emits OSC 52 with an EMPTY selection (`ESC ] 52 ; ; <base64>`), which
-// the addon's default provider silently drops (it only writes for selection "c").
-// Route the empty (and "c") selection to the system clipboard so the auto-copy lands.
-export const isSystemClipboard = (selection: string): boolean => selection === "" || selection === "c";
-const clipboardProvider: IClipboardProvider = {
-  // OSC 52 clipboard READ is disabled: letting a terminal program read the user's
-  // clipboard (`ESC ] 52 ; <sel> ; ?`) is an exfiltration vector, and nothing here
-  // needs it (paste uses the browser's native Cmd+V). This is write-only.
-  readText() {
-    return "";
-  },
-  async writeText(selection, text) {
-    if (!isSystemClipboard(selection)) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // clipboard blocked (no focus / permission) — best effort
-    }
-  },
-};
-
 // Which OSC 8 hyperlink targets we open on click. Restricted to http(s) so a program can't
 // emit a `javascript:`/`file:` link that runs on click — the safeguard xterm's docs call for.
 export const isOpenableTerminalLink = (uri: string): boolean => /^https?:\/\//i.test(uri);
@@ -330,6 +314,7 @@ function wireTerminalInput(term: Terminal, c: Conn): void {
   term.onData(send);
   const onEnter = makeEnterHandler(() => effectiveSubmitMode(c), send);
   const onSend = makeSendHandler(getActiveKeymap, send);
+  const onPromptSelectionDelete = makePromptSelectionDeleteHandler(term, c.swallowedMouseModes, send);
   // Clipboard first: it answers for at most two bindings and, when it answers, the key must
   // NOT be turned into bytes. Returning false here (without preventDefault) is what lets the
   // browser run the copy/paste xterm already listens for — see common/terminalClipboard.ts.
@@ -347,6 +332,8 @@ function wireTerminalInput(term: Terminal, c: Conn): void {
     if (imeVerdict !== undefined) return imeVerdict;
     if (clipboardActionFor(getActiveKeymap(), e, term.hasSelection())) return false;
     if (!onSend(e)) return false;
+    // Claude only: the input box it looks for is Claude Code's, and no other agent was measured.
+    if (runsClaude(c.target) && !onPromptSelectionDelete(e)) return false;
     // BEFORE the bytes, so the app is back at the bottom when the submit lands rather than
     // scrolling after it has already drawn the new turn. Asked of the keystroke rather than of
     // the override's return value: in "cr" mode a bare Enter is native and overrides nothing,
