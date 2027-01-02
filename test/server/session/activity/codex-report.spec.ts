@@ -87,10 +87,15 @@ describe("a codex rollout that cannot be read", () => {
     const file = path.join(dir, `${code}.jsonl`);
     writeFileSync(file, record);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const open = vi.spyOn(fs, "open").mockRejectedValue(Object.assign(new Error(`${code}: no read`), { code }));
+    const openFile = fs.open.bind(fs);
+    // This file alone: the watchers of the tests before are still running, and read theirs.
+    const open = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      if (args[0] === file) throw Object.assign(new Error(`${code}: no read`), { code });
+      return openFile(...args);
+    });
     try {
       track(file, { startAtEnd: true, restoreOpenTurn: true });
-      await vi.waitFor(() => expect(open).toHaveBeenCalled());
+      await vi.waitFor(() => expect(open).toHaveBeenCalledWith(file, "r"));
       await new Promise((resolve) => setImmediate(resolve));
       const told = error.mock.calls.map(([line]) => String(line));
       expect(told).toHaveLength(lines);
