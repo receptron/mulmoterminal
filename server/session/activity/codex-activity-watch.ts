@@ -9,7 +9,8 @@
 // Every dependency is injected so the loop can be driven with fakes: the real one reads
 // the filesystem and mutates session flags, neither of which a test should need.
 
-import { nextReadRange, takeCompleteLines, timedTurnBoundaries, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
+import { nextReadRange, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
+import { boundariesIn, lastBoundaryBefore, type ReadSlice } from "./codex-rollout-scan.js";
 
 export const CODEX_ACTIVITY_POLL_MS = 1000;
 
@@ -17,7 +18,7 @@ export interface CodexActivityDeps {
   /** Byte length of the rollout, or null while it doesn't exist yet. */
   fileSize: () => Promise<number | null>;
   /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
-  readSlice: (from: number, to: number) => Promise<string | null>;
+  readSlice: ReadSlice;
   /** Something was added to the rollout. Before the boundaries in it are reported. */
   onAppended?: () => void;
   /** Reattach only: what the rollout already holds is passed over from here. All that comes later is read. */
@@ -66,26 +67,24 @@ function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefi
 //
 // Behind an end, that record can be the start of the next turn, so the end is held until it is whole.
 async function skipTo(deps: CodexActivityDeps, offset: number): Promise<TailState | null> {
-  const slice = await deps.readSlice(0, offset);
-  if (slice === null) return null;
-  const { lines, pending } = takeCompleteLines("", slice);
+  const skipped = await lastBoundaryBefore(deps.readSlice, offset);
+  if (skipped === null) return null;
+  const { last, pending } = skipped;
   // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
   if (!deps.isAlive()) return { offset, pending };
-  const last = timedTurnBoundaries(lines).at(-1);
   if (pending.trim() && last?.boundary !== "started") return { offset, pending, heldEnd: last };
   reportSkipped(deps, last);
   return { offset, pending };
 }
 
 /** Reports the boundaries, and returns the end that is still held: one waits for as long as something behind it is torn. */
-function reportLines(
+function reportRead(
   deps: CodexActivityDeps,
-  taken: { lines: string[]; pending: string },
+  taken: { boundaries: TimedTurnBoundary[]; pending: string },
   heldEnd: TimedTurnBoundary | undefined,
 ): TimedTurnBoundary | undefined {
-  const told = timedTurnBoundaries(taken.lines);
-  told.forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
-  if (told.length > 0) return undefined;
+  taken.boundaries.forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
+  if (taken.boundaries.length > 0) return undefined;
   // Attached anew meanwhile, what was skipped is the new watcher's to say. What came since is not: it skips that too.
   if (taken.pending.trim() || !deps.isAlive()) return heldEnd;
   reportSkipped(deps, heldEnd);
@@ -122,18 +121,17 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const range = nextReadRange(offset, size);
     if (!range) continue;
     if (range.from === 0 && offset > 0) [offset, pending, heldEnd] = [0, "", undefined]; // the file restarted — what is kept of it is stale
-    const slice = await deps.readSlice(range.from, range.to);
-    if (slice === null) {
+    const taken = await boundariesIn(deps.readSlice, range, pending);
+    if (taken === null) {
       // It got shorter while it was read: the same place again, at its new size. The end held from before it may no longer be its last.
       heldEnd = undefined;
       continue;
     }
     // Its session may have been closed and opened again during the read. Emptied, the rollout has nothing new.
-    if (slice && deps.isAlive()) deps.onAppended?.();
-    const taken = takeCompleteLines(pending, slice);
+    if (range.to > range.from && deps.isAlive()) deps.onAppended?.();
     pending = taken.pending;
     offset = range.to;
-    heldEnd = reportLines(deps, taken, heldEnd);
+    heldEnd = reportRead(deps, taken, heldEnd);
   }
 }
 

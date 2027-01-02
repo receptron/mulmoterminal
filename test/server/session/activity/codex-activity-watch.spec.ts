@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { watchCodexActivity, type CodexActivityDeps } from "../../../../server/session/activity/codex-activity-watch.js";
+import { ROLLOUT_CHUNK_BYTES } from "../../../../server/session/activity/codex-rollout-scan.js";
 import type { CodexTurnBoundary } from "../../../../server/agents/codex/codex-activity.js";
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -337,6 +338,22 @@ describe("watchCodexActivity", () => {
     };
     await watchCodexActivity(deps);
     expect(boundaries).toEqual([]);
+  });
+});
+
+describe("a rollout too large for one read", () => {
+  const big = `${JSON.stringify({ type: "response_item", payload: { text: "x".repeat(1000) } })}\n`.repeat((3 * ROLLOUT_CHUNK_BYTES) / 1000);
+
+  it.each([
+    ["what a reattach passes over", started() + big, ""],
+    ["what one poll finds", "\n", started() + big],
+  ])("is asked for in chunks: %s", async (_what, initial, appended) => {
+    const h = harness(initial, true, true);
+    h.appendAt(1, appended);
+    const asked: number[] = [];
+    await watchCodexActivity({ ...h.deps, readSlice: (from, to) => (asked.push(to - from), h.deps.readSlice(from, to)) });
+    expect(h.boundaries).toEqual(["started"]);
+    expect(Math.max(...asked)).toBe(ROLLOUT_CHUNK_BYTES);
   });
 });
 
