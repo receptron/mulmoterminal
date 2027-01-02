@@ -12,7 +12,7 @@ const { activity, activityStateHydrated, lastHookEvent } = await import("../../.
 await activityStateHydrated;
 const { noteDialogHook, openDialogsOf } = await import("../../../../server/session/activity/dialog-record.js");
 const { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } = await import("../../../../server/session/activity/restored-working.js");
-const { applyBoundary, readSliceOf, trackCodexActivity } = await import("../../../../server/session/activity/codex-activity-track.js");
+const { applyBoundary, readRolloutOf, trackCodexActivity } = await import("../../../../server/session/activity/codex-activity-track.js");
 const { noteFinishedTurn } = await import("../../../../server/session/activity/finished-while-down.js");
 const { createSessionLifecycle } = await import("../../../../server/session/lifecycle.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
@@ -275,13 +275,13 @@ describe("the bytes of a rollout", () => {
 
   it("are read to the end when a read brings only some, up to a line's end too", async () => {
     const { file, whole, spy } = await short(Buffer.byteLength(row("task_started", "05") + row("task_complete", "10")));
-    expect(await readSliceOf(file)(0, Buffer.byteLength(whole))).toBe(whole);
+    expect(await readRolloutOf(file)((readSlice) => readSlice(0, Buffer.byteLength(whole)))).toBe(whole);
     expect(spy).toHaveBeenCalledTimes(2);
     spy.mockRestore();
   });
 
   it("are not told when the file does not hold all of them", async () => {
     const file = rollout(row("task_started", "05"), row("task_complete", "10"));
-    expect(await readSliceOf(file)(0, 100_000)).toBeNull();
+    expect(await readRolloutOf(file)((readSlice) => readSlice(0, 100_000))).toBeNull();
   });
 });
