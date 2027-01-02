@@ -6,12 +6,25 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import express from "express";
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { HTML_LINK_REPORTER_TAG } from "../../../../common/htmlLinkMessage";
 import { mountRemoteBytesRoutes } from "../../../../server/backends/hostGateway/remoteBytesRoutes";
 import type { RemoteHost } from "../../../../server/backends/hostGateway/remoteHostsConfig";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const SANDBOXED = { "content-security-policy": "sandbox", "x-content-type-options": "nosniff" };
 const PAGE_POLICY = { "content-security-policy": "sandbox allow-scripts; default-src 'none'; connect-src 'none'", "x-content-type-options": "nosniff" };
+
+// A page with the link reporter after it, as the remote sends it for each UTF-16 byte order.
+const UTF16_LE_PAGE = Buffer.from(`\ufeff<p>\u65e5\u672c</p>${HTML_LINK_REPORTER_TAG}`, "utf16le");
+const UTF16_PAGES = new Map([
+  ["/htmlfile/abs/srv/p/le.html", UTF16_LE_PAGE],
+  ["/htmlfile/abs/srv/p/be.html", Buffer.from(UTF16_LE_PAGE).swap16()],
+]);
+const CARD_PAGES = new Map([
+  ["/artifacts/html/2026/a%20b.html", Buffer.from("<p>page</p>")],
+  ["/htmlfile/abs/srv/p/page.html", Buffer.from("<p>page</p>")],
+  ...UTF16_PAGES,
+]);
 
 let reached: { url: string; headers: IncomingHttpHeaders }[] = [];
 let hangAbandoned: Promise<void> = Promise.resolve();
@@ -48,8 +61,8 @@ const remote = createServer((req, res) => {
       })
       .end(`<img src="/api/files/raw?cwd=%2Fsrv%2Fp&amp;path=pic.png">`);
   // An HTML card's page, as the remote's /artifacts/html and /htmlfile mounts serve one.
-  if (url.pathname === "/artifacts/html/2026/a%20b.html" || url.pathname === "/htmlfile/abs/srv/p/page.html")
-    return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...PAGE_POLICY }).end("<p>page</p>");
+  const page = CARD_PAGES.get(url.pathname);
+  if (page) return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...PAGE_POLICY }).end(page);
   if (url.pathname === "/htmlfile/abs/srv/p/loose.html")
     return void res
       .writeHead(200, {
@@ -202,6 +215,12 @@ describe("/remote/<id>/bytes/ for an HTML card's page", () => {
     expect(answer.headers["x-content-type-options"]).toBe("nosniff");
     expect(answer.body.toString("utf8")).toBe("<p>page</p>");
     expect(reached.map((r) => r.url)).toEqual([asked]);
+  });
+
+  it.each([...UTF16_PAGES.keys()])("serves the UTF-16 page %s as the UTF-8 its header names", async (path) => {
+    const answer = await get(`/remote/lx/bytes${path}`);
+    expect(answer.status).toBe(200);
+    expect(answer.body.toString("utf8")).toBe(`<p>\u65e5\u672c</p>${HTML_LINK_REPORTER_TAG}`);
   });
 
   it("refuses a page whose sandbox keeps this origin", async () => {

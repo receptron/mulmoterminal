@@ -14,7 +14,7 @@ CSP stay as they are, and the Markdown wire, which can open another file, still 
 - `sendHtmlDocument` appends the link reporter itself, so the page route and a one-file grant (a page
   outside the cell's folder) send it as presentHtml's mounts do.
 - The script goes out in the encoding of the page's byte order mark: a UTF-16 page showed a UTF-8 one as
-  garbage at its end.
+  garbage at its end. The remote byte proxy reads the page by the same mark.
 - `src/utils/htmlPageLinks.ts`: the host side, lifted out of `presentHtmlView.ts` and used by both.
 - `useFilesPreviewWire.ts`: listens to the frame for links only while an HTML file is in it.
 

@@ -6,7 +6,7 @@ import { createReadStream } from "node:fs";
 import type { Readable } from "node:stream";
 import type { FileHandle } from "node:fs/promises";
 import type { Response } from "express";
-import { encodeLike } from "./encodeLike.js";
+import { encodeLike } from "./documentEncoding.js";
 
 // What to do when the read stream errors, decided purely on whether the response has
 // already begun. Once headers/body bytes are on the wire we can't change the status, so
