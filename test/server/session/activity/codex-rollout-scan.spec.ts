@@ -30,7 +30,7 @@ const rolloutOf = (random: (below: number) => number): Buffer => {
     () => event("turn_aborted", random(60)),
     () => event("token_count"),
     () => item("x".repeat(random(400))),
-    () => item("日本語😀".repeat(random(20))),
+    () => item("日本語𠮷".repeat(random(20))),
     () => item('"type":"task_started"\n'),
     () => "not json\n",
     () => "\n",

@@ -6,9 +6,11 @@
 import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown.js";
 import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 import { promises as fs } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
+import type { ReadRollout, ReadSlice } from "./codex-rollout-scan.js";
 import { activity, activityStateHydrated, lastHookEvent } from "../registry.js";
 import { blockedOnDialog } from "./activity-transition.js";
 import { noteTurnHeard, restoredWorkingAt } from "./restored-working.js";
@@ -39,19 +41,25 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
 
 // A read may bring less than was asked for. Taken for the whole, what is there could end on a turn that is long over.
 // Null when the file has got shorter than that: the range is to be asked for again.
-export const readSliceOf =
-  (file: string) =>
-  async (from: number, to: number): Promise<string | null> => {
+const readSliceOf =
+  (handle: FileHandle): ReadSlice =>
+  async (from, to) => {
+    const buf = Buffer.alloc(to - from);
+    let filled = 0;
+    while (filled < buf.length) {
+      const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
+      if (bytesRead === 0) return null;
+      filled += bytesRead;
+    }
+    return buf.toString("utf8");
+  };
+
+export const readRolloutOf =
+  (file: string): ReadRollout =>
+  async (scan) => {
     const handle = await fs.open(file, "r");
     try {
-      const buf = Buffer.alloc(to - from);
-      let filled = 0;
-      while (filled < buf.length) {
-        const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
-        if (bytesRead === 0) return null;
-        filled += bytesRead;
-      }
-      return buf.toString("utf8");
+      return await scan(readSliceOf(handle));
     } finally {
       await handle.close();
     }
@@ -151,7 +159,7 @@ export function trackCodexActivity(
 ): void {
   watchCodexActivity({
     fileSize: sizeOf(file),
-    readSlice: readSliceOf(file),
+    readRollout: readRolloutOf(file),
     onAppended: () => deps.noteReport?.(sessionId),
     onSkipping: () => void noteLastWrite(sessionId, file, deps),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),

@@ -10,15 +10,15 @@
 // the filesystem and mutates session flags, neither of which a test should need.
 
 import { nextReadRange, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
-import { boundariesIn, lastBoundaryBefore, type ReadSlice } from "./codex-rollout-scan.js";
+import { boundariesIn, lastBoundaryBefore, type ReadRollout } from "./codex-rollout-scan.js";
 
 export const CODEX_ACTIVITY_POLL_MS = 1000;
 
 export interface CodexActivityDeps {
   /** Byte length of the rollout, or null while it doesn't exist yet. */
   fileSize: () => Promise<number | null>;
-  /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
-  readSlice: ReadSlice;
+  /** Opens the rollout for one scan of it. */
+  readRollout: ReadRollout;
   /** Something was added to the rollout. Before the boundaries in it are reported. */
   onAppended?: () => void;
   /** Reattach only: what the rollout already holds is passed over from here. All that comes later is read. */
@@ -67,7 +67,7 @@ function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefi
 //
 // Behind an end, that record can be the start of the next turn, so the end is held until it is whole.
 async function skipTo(deps: CodexActivityDeps, offset: number): Promise<TailState | null> {
-  const skipped = await lastBoundaryBefore(deps.readSlice, offset);
+  const skipped = await deps.readRollout((readSlice) => lastBoundaryBefore(readSlice, offset));
   if (skipped === null) return null;
   const { last, pending } = skipped;
   // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
@@ -121,7 +121,8 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const range = nextReadRange(offset, size);
     if (!range) continue;
     if (range.from === 0 && offset > 0) [offset, pending, heldEnd] = [0, "", undefined]; // the file restarted — what is kept of it is stale
-    const taken = await boundariesIn(deps.readSlice, range, pending);
+    const carried = pending;
+    const taken = await deps.readRollout((readSlice) => boundariesIn(readSlice, range, carried));
     if (taken === null) {
       // It got shorter while it was read: the same place again, at its new size. The end held from before it may no longer be its last.
       heldEnd = undefined;

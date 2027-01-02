@@ -11,6 +11,9 @@ export const ROLLOUT_CHUNK_BYTES = 4 * 1024 * 1024;
 /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
 export type ReadSlice = (from: number, to: number) => Promise<string | null>;
 
+/** Runs one scan with every read of it on the SAME open file, so a rollout replaced meanwhile is never read as half of each. */
+export type ReadRollout = <T>(scan: (readSlice: ReadSlice) => Promise<T>) => Promise<T>;
+
 /** Every boundary in the range, oldest first, and the record it ends inside of. Null when a read was. */
 export async function boundariesIn(
   readSlice: ReadSlice,
@@ -40,6 +43,13 @@ export async function lastBoundaryBefore(
   offset: number,
   chunkBytes = ROLLOUT_CHUNK_BYTES,
 ): Promise<{ last: TimedTurnBoundary | undefined; pending: string } | null> {
+  const found = await scanBack(readSlice, offset, chunkBytes);
+  // Read backwards in several chunks, a file that got shorter still holds all that is left to read: only its end tells.
+  const isStillWhole = offset <= chunkBytes || (await readSlice(offset - 1, offset)) !== null;
+  return isStillWhole ? found : null;
+}
+
+async function scanBack(readSlice: ReadSlice, offset: number, chunkBytes: number): Promise<{ last: TimedTurnBoundary | undefined; pending: string } | null> {
   let pending: string | undefined;
   // What was read of a line whose start is still to come, in file order.
   let beheaded: string[] = [];
@@ -52,7 +62,7 @@ export async function lastBoundaryBefore(
     const lines = beheaded.join("").split("\n");
     beheaded = from > 0 ? lines.splice(0, 1) : [];
     pending ??= lines.pop() ?? "";
-    const last = timedTurnBoundaries(lines).at(-1);
+    const last = timedTurnBoundaries(lines.filter((line) => line.trim())).at(-1);
     if (last) return { last, pending };
   }
   return { last: undefined, pending: pending ?? "" };
